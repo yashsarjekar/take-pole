@@ -149,3 +149,15 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 @media (max-width: 700px) { #tower { width: 186px; --row: 21px; } #order li { grid-template-columns: 1.1rem 3px 2.1rem 1fr 1.05rem .6rem; gap: .22rem; font-size: 12px; padding: 0 .35rem 0 .1rem; } #towGap { font-size: .68rem; } #tele { grid-template-columns: auto; justify-items: center; gap: .3rem; padding: .5rem .9rem; bottom: 9.2rem; } #tele .who { min-width: 0; } #tele .who div strong { white-space: nowrap; } #tele .nums b { font-size: 1.15rem; } .watching #map { display: none; } #radio { bottom: 17rem; } #tyLeft { font-size: .68rem; } }
 #join #joinTabs { gap: 0; margin: 0 0 .3rem; } #joinTabs button { flex: 1; border-radius: 0; background: none; border: 0; border-bottom: 2px solid var(--line); color: var(--dim); } #joinTabs button[aria-pressed=true] { color: var(--ink); border-bottom-color: var(--hot); }
 #join #mailBox { display: grid; gap: .3rem; } #join #mailBox[hidden] { display: none; } #mailBox .note { margin: 0; font-size: .85rem; color: var(--dim); } #mailBox input[type=email], dialog input[type=email] { font: inherit; }
+/* phones: instructions, clearer buttons, and nothing under the notch */
+#tkeys { display: none; } body.touch #tkeys { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem; padding: .6rem .9rem; margin-right: 2.6rem; background: var(--panel); border-radius: 6px; font-size: .95rem; } #tkeys b { color: var(--gold); } #tkeys kbd { padding: .12rem .45rem; font-weight: 700; background: rgba(245,241,232,.1); } #tkeys button { background: rgba(245,241,232,.12); border: 1px solid var(--line); border-radius: 4px; padding: .35rem .8rem; font-weight: 600; }
+.touch #hud { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } .touch #menu { padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); } .touch #full { margin: env(safe-area-inset-top) env(safe-area-inset-right) 0 0; }
+#touch button { background: rgba(11,14,20,.72); border: 2px solid rgba(245,241,232,.55); touch-action: none; -webkit-touch-callout: none; } #touch button:active { background: rgba(240,80,47,.85); } #touch [data-k=l], #touch [data-k=r] { font-size: 1.5rem; }
+.touch.seat #dash { display: none; } /* the steering wheel shows it */
+/* a phone held sideways: a short driver list above the thumbs, the clock in the middle */
+@media (max-height: 500px) and (min-width: 701px) {
+  #tower { top: .5rem; left: .5rem; width: 190px; --row: 18px; } #tower .top { font-size: .78rem; padding: .25rem .5rem; } #towGap { font-size: .68rem; } .racing.touch #map { display: none; }
+  .racing #timer { left: 50%; top: .5rem; transform: translateX(-50%); } .racing #feed { left: 13.5rem; top: 4rem; }
+  .touch #tyres { top: 4.2rem; right: .6rem; width: 150px; gap: .3rem; } .touch #tyres .now { padding: .3rem .6rem; } .touch #tyres button { padding: .3rem .6rem; font-size: .85rem; }
+  .touch #dash { right: 50%; transform: translateX(50%); bottom: .8rem; text-align: center; }
+}

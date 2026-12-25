@@ -86,20 +86,36 @@ const CAMS = ['seat', 'chase', 'roof', 'nose'], CAMNAMES = { seat: "Driver's sea
 // ---------- input ----------
 const keys = new Set(), touch = new Set();
 const map = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'e', ShiftLeft: 'e', ShiftRight: 'e' };
-// Full screen covers the whole page, so menus and pop-ups still show. iPhones do not offer it to web pages.
+const isTouch = matchMedia('(pointer: coarse)').matches, iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// Opened from its own icon on the home screen, where it already fills the screen
+const asApp = navigator.standalone === true || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
+// Full screen covers the whole page, so menus and pop-ups still show. iPhones do not offer it to web pages, so there the button explains the home screen way.
 const page = document.documentElement, fullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement), canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 let tipT;
 async function fullScreen() {
-  clearTimeout(tipT); $('tip').hidden = true;
-  if (!fullNow()) tipT = setTimeout(() => { if (fullNow()) return; $('tip').textContent = `This browser did not allow full screen. Press ${/Mac/.test(navigator.platform) ? 'Control + Command + F' : 'F11'} instead.`; $('tip').hidden = false; tipT = setTimeout(() => ($('tip').hidden = true), 6000); }, 1500);
+  clearTimeout(tipT); $('tip').hidden = true; if (!canFull) return void homeScreen();
+  if (!fullNow()) tipT = setTimeout(() => { if (fullNow()) return; if (isTouch) return void homeScreen(); $('tip').textContent = `This browser did not allow full screen. Press ${/Mac/.test(navigator.platform) ? 'Control + Command + F' : 'F11'} instead.`; $('tip').hidden = false; tipT = setTimeout(() => ($('tip').hidden = true), 6000); }, 1500);
   try {
     if (fullNow()) return void (await (document.exitFullscreen || document.webkitExitFullscreen).call(document));
     await (page.requestFullscreen || page.webkitRequestFullscreen).call(page, { navigationUI: 'hide' });
     if (isTouch) await screen.orientation?.lock?.('landscape').catch(() => {}); // phones that allow it turn sideways
   } catch { /* the browser said no: the tip explains what to do */ }
 }
+// Phones that refuse full screen (every iPhone, and pages opened inside WhatsApp or Instagram) can still have it from a home screen icon
+function homeScreen() {
+  if ($('dlg').open || mode !== 'menu') { $('tip').textContent = 'For full screen, go back to the menu and tap the full screen button there.'; $('tip').hidden = false; tipT = setTimeout(() => ($('tip').hidden = true), 5000); return; }
+  ask('Play in full screen', iPhone ? [['p', 'iPhones only allow full screen when the game is opened from the home screen:'], ['ul', ['Open this page in Safari.', 'Tap the Share button (a square with an arrow pointing up). On some iPhones it is behind the three dots.', 'Choose Add to Home Screen, then Add.', 'Open Take Pole from its new icon.']], ['p', 'You may need to log in once more there. Turning the phone sideways also gives you more room.']]
+    : [['p', 'This browser did not allow full screen. Two ways to get it:'], ['ul', ['If you opened the link inside another app, such as WhatsApp or Instagram, open it in Chrome and tap the button again.', 'Or open the Chrome menu (three dots), choose Add to home screen, and start the game from its icon.']]], [['ok', 'Got it', true]]);
+}
+// Shown once before the first drive on a phone, and any time from the menu
+async function teach(always) {
+  if (!isTouch || (!always && localStorage.taught) || $('dlg').open) return;
+  localStorage.taught = 1;
+  await ask('How to drive', [['ul', ['Turn your phone sideways for the best view.', 'The car speeds up by itself. You only steer and brake.', '◀ ▶ (left thumb): hold to steer.', 'Brake (right thumb): hold before a corner, let go to speed up again.', 'Boost (right thumb): hold on the straights for extra speed. You get about 6 seconds of it each lap.']], ['p', 'With Driving help on Full, the car also helps you steer and brake.']], [['ok', 'Got it', true]]);
+}
+$('teach').onclick = () => teach(true);
 function fullLook() { const t = fullNow() ? 'Leave full screen (F)' : 'Full screen (F)'; $('full').title = t; $('full').setAttribute('aria-label', t); page.classList.toggle('full', fullNow()); }
-$('full').hidden = !canFull; $('fKey').hidden = !canFull; fullLook();
+$('full').hidden = !(canFull || isTouch) || (asApp && isTouch); $('fKey').hidden = !canFull; fullLook();
 $('full').onclick = () => { fullScreen(); $('full').blur(); }; // blur, or Space (boost) would press it again
 for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, fullLook);
 addEventListener('keydown', (e) => {
@@ -121,7 +137,6 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { if (map[e.code]) keys.delete(map[e.code]); if (e.code === 'KeyR') keys.delete('p'); });
 addEventListener('blur', () => keys.clear());
-const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) { document.body.classList.add('touch'); $('touch').hidden = false; for (const b of $('touch').children) { const k = b.dataset.k; b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); touch.add(k); }; b.onpointerup = b.onpointercancel = () => touch.delete(k); } }
 let steerS = 0, assist = makeAssist();
 function readInput() {
@@ -258,7 +273,7 @@ async function after(title, body) {
   const a = await ask(title, body, [...(more ? [['again', c ? 'Try again' : 'Go again', true]] : []), ['menu', 'Menu', !more]]);
   a === 'again' ? startRun(c) : menu();
 }
-$('go').onclick = () => startRun(false);
+$('go').onclick = async () => { await teach(); startRun(false); };
 $('quit').onclick = leave;
 $('chal').onclick = async () => {
   const a = await ask('Challenge No. 1', [['p', `Beat ${fmt(state.king.ms)} and you replace ${state.king.name}.`], ['ul', ['It is free. Try as often as you like.', 'Only a clean lap counts, and it must be faster: a tie stays with the holder.', 'You win the No. 1 spot. There is no cash prize.']]], [['go', 'Start the run', true], ['no', 'Not now']]);
@@ -371,7 +386,7 @@ function soloRace(tv) {
   if (!tv) { slot = Math.floor(o.size * 0.55); grid.splice(slot, 0, { ...you, code: you.avatar.code, box: you.team * 2, tyre: o.tyre, pace: 0 }); }
   audio.start(); startRace({ grid, slot, laps: o.laps, weather: o.weather, in: 5200 });
 }
-$('gridBtn').onclick = openSetup; $('setGo').onclick = () => soloRace(false); $('setWatch').onclick = () => soloRace(true); $('setOut').onclick = menu;
+$('gridBtn').onclick = async () => { await teach(); openSetup(); }; $('setGo').onclick = () => soloRace(false); $('setWatch').onclick = () => soloRace(true); $('setOut').onclick = menu;
 let want = false, next = 1;
 const callPit = () => { if (race?.car && race.car.lap < race.laps - 1) want = !want; }, pickTyre = () => { next = (next + 1) % 5; };
 $('pitBtn').onclick = () => { callPit(); $('pitBtn').blur(); }; $('tyPick').onclick = () => { pickTyre(); $('tyPick').blur(); };

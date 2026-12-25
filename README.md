@@ -64,6 +64,7 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 - `tools/`: import the track and its surroundings from open data.
 
 ## Putting it online (Railway)
+- Live at https://take-pole-production.up.railway.app (game and Postgres, both in Singapore). Every push to `main` on GitHub deploys by itself and ends races that are on.
 - The `Dockerfile` builds it. It sets `HOSTED=1`: listen to the outside, trust the proxy's `X-Real-IP` and `X-Forwarded-Host`, and wait for the old version to let go of the database during an update. Never set it on a server without such a proxy.
 - Needs a Postgres service, and `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the game's service. Health check path: `/health`.
 - Exactly one copy (replica), never put to sleep: races live in memory. An update ends races that are on.

@@ -22,7 +22,7 @@ export class Tower {
   flip() { this.mode = this.mode === 'next' ? 'leader' : 'next'; localStorage.gaps = this.mode; this.label(); }
   draw(rows, focus, talking, now) {
     const { cars, grid, laps } = this.race, lead = cars[rows[0]?.i]; if (!lead) return; put($('towLap'), lead.fin ? 'Finished' : `Lap ${Math.min(laps, Math.max(1, lead.lap + 1))}/${laps}`);
-    this.rows.forEach((r, k) => { const q = rows[k]; r.li.hidden = !q || (innerWidth <= 700 && k > 2 && Math.abs(k - rows.findIndex((w) => w.i === (this.race.me >= 0 ? this.race.me : focus))) > 2); /* a phone shows the front three and the cars around you */ if (!q) { r.i = null; return; } const c = cars[q.i], g = grid[q.i]; r.i = q.i;
+    this.rows.forEach((r, k) => { const q = rows[k]; r.li.hidden = !q || ((innerWidth <= 700 || innerHeight <= 500) && k > 2 && Math.abs(k - rows.findIndex((w) => w.i === (this.race.me >= 0 ? this.race.me : focus))) > 2); /* a phone shows the front three and the cars around you */ if (!q) { r.i = null; return; } const c = cars[q.i], g = grid[q.i]; r.i = q.i;
       const w = this.was.get(q.i); if (w && w !== q.pos) this.moved.set(q.i, [now + 2600, q.pos < w]); this.was.set(q.i, q.pos); const mv = this.moved.get(q.i), hot = mv && mv[0] > now;
       put(r.pos, String(q.pos)); r.bar.style.background = colourOf(g); put(r.code, g.code); r.code.title = g.name; tyreMark(r.tyre, c.tyre); put(r.stops, String(c.stops)); const d = this.mode === 'next' ? q.toNext : q.toLeader;
       put(r.gap, c.pit ? 'in pit' : k === 0 ? (this.mode === 'next' ? 'Interval' : 'Leader') : q.laps > 0 && this.mode === 'leader' ? `+${q.laps} lap${q.laps > 1 ? 's' : ''}` : d == null ? '' : '+' + d.toFixed(d < 100 ? 3 : 1));
