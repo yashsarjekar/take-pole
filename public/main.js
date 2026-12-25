@@ -104,7 +104,7 @@ async function fullScreen() {
 // Phones that refuse full screen (every iPhone, and pages opened inside WhatsApp or Instagram) can still have it from a home screen icon
 function homeScreen() {
   if ($('dlg').open || mode !== 'menu') { $('tip').textContent = 'For full screen, go back to the menu and tap the full screen button there.'; $('tip').hidden = false; tipT = setTimeout(() => ($('tip').hidden = true), 5000); return; }
-  ask('Play in full screen', iPhone ? [['p', 'iPhones only allow full screen when the game is opened from the home screen:'], ['ul', ['Open this page in Safari.', 'Tap the Share button (a square with an arrow pointing up). On some iPhones it is behind the three dots.', 'Choose Add to Home Screen, then Add.', 'Open Take Pole from its new icon.']], ['p', 'You may need to log in once more there. Turning the phone sideways also gives you more room.']]
+  ask('Play in full screen', iPhone ? [['p', 'Apple does not let web pages hide the address bar on an iPhone, in any browser. Opened from the home screen, the game has no address bar:'], ['ul', ['Tap the Share button (a square with an arrow pointing up). In Safari it may be behind the three dots. In Chrome it is beside the web address.', 'Scroll down, choose Add to Home Screen, then Add. If you see Open as Web App, leave it on.', 'Close this page and open Take Pole from its new icon.', 'Log in there once.']], ['p', 'Race links always open in the browser. To join a friend in full screen, open the icon and type the race code instead.']]
     : [['p', 'This browser did not allow full screen. Two ways to get it:'], ['ul', ['If you opened the link inside another app, such as WhatsApp or Instagram, open it in Chrome and tap the button again.', 'Or open the Chrome menu (three dots), choose Add to home screen, and start the game from its icon.']]], [['ok', 'Got it', true]]);
 }
 // Shown once before the first drive on a phone, and any time from the menu
@@ -113,7 +113,7 @@ async function teach(always) {
   localStorage.taught = 1;
   await ask('How to drive', [['ul', ['Turn your phone sideways for the best view.', 'The car speeds up by itself. You only steer and brake.', '◀ ▶ (left thumb): hold to steer.', 'Brake (right thumb): hold before a corner, let go to speed up again.', 'Boost (right thumb): hold on the straights for extra speed. You get about 6 seconds of it each lap.']], ['p', 'With Driving help on Full, the car also helps you steer and brake.']], [['ok', 'Got it', true]]);
 }
-$('teach').onclick = () => teach(true);
+$('teach').onclick = () => teach(true); $('fsHow').hidden = !iPhone || asApp || canFull; $('fsHow').onclick = homeScreen;
 function fullLook() { const t = fullNow() ? 'Leave full screen (F)' : 'Full screen (F)'; $('full').title = t; $('full').setAttribute('aria-label', t); page.classList.toggle('full', fullNow()); }
 $('full').hidden = !(canFull || isTouch) || (asApp && isTouch); $('fKey').hidden = !canFull; fullLook();
 $('full').onclick = () => { fullScreen(); $('full').blur(); }; // blur, or Space (boost) would press it again
@@ -174,7 +174,7 @@ function draw() {
   $('kTag').textContent = T.id === 'monza' ? 'World No. 1' : 'World No. 1, decided at Monza'; $('kName').textContent = state.king.name; $('kTime').textContent = fmt(state.king.ms);
   $('kHeld').textContent = (state.king.bot ? 'An AI driver. No human has beaten it yet. ' : '') + 'Held for ' + ago(state.king.held);
   $('join').hidden = !!me; $('acct').hidden = !me; if (me) { $('setpw').textContent = me.locked ? 'Change password' : 'Set a password'; $('logout').hidden = !me.locked; $('setmail').textContent = me.email ? 'Change email' : 'Add email'; }
-  $('invite').hidden = !!me || !raceCode(); $('invite').textContent = 'You have been invited to a race. Log in or create an account to join.';
+  $('codeF').hidden = !me; $('invite').hidden = !!me || !raceCode(); $('invite').textContent = 'You have been invited to a race. Log in or create an account to join.';
   const home = T.id === 'monza', tb = me?.bests[T.id];
   $('tracks').hidden = CIRCUITS.length < 2; radios($('tracks'), 'track', CIRCUITS.map((c) => [c.id, c.name]), T.id, goTrack);
   const s = $('status'), b = (t) => Object.assign(document.createElement('b'), { textContent: t });
@@ -325,7 +325,7 @@ function quitRoom(quiet) { hangUp(); net?.[quiet ? 'close' : 'leave'](); net = r
 function lobby() {
   const host = room.host === room.you, mine = room.players.find((p) => p.id === room.you), local = /^(localhost|127\.|\[::1\])/.test(location.host), base = local ? state.nearby?.[0] : location.origin, wait = room.phase === 'race';
   $('lobby').hidden = false; $('menu').hidden = true; $('hud').hidden = true;
-  $('link').value = `${base || location.origin}/#race=${room.code}`; $('lobNote').hidden = !(local && !base); $('lobNote').textContent = 'This link only opens on this computer for now. To race someone on the same Wi-Fi, stop the game and start it with "npm run lan".';
+  $('link').value = `${base || location.origin}/#race=${room.code}`; $('lobCode').lastElementChild.textContent = room.code; $('lobNote').hidden = !(local && !base); $('lobNote').textContent = 'This link only opens on this computer for now. To race someone on the same Wi-Fi, stop the game and start it with "npm run lan".';
   $('lobCars').replaceChildren(...room.players.map((p) => { const li = document.createElement('li'), w = document.createElement('i'), n = document.createElement('b'), s = document.createElement('span'); w.className = 'sw'; w.style.background = hex(TEAMS[p.team].trio[0]); n.textContent = p.name + (p.id === room.you ? ' (you)' : ''); s.textContent = [p.wins ? `${p.wins} win${p.wins > 1 ? 's' : ''}` : '', !p.on ? 'left' : p.id === room.host ? 'host' : p.ready ? 'ready' : 'not ready', p.mic ? 'mic on' : ''].filter(Boolean).join(' · '); if (p.ready) s.className = 'up'; li.dataset.id = p.id; li.append(w, n, s); if (p.id !== room.you && p.on) { const q = document.createElement('button'); q.type = 'button'; q.className = 'mute'; q.textContent = voice?.muted(p.id) ? 'Unmute' : 'Mute'; q.setAttribute('aria-label', q.textContent + ' ' + p.name); q.onclick = () => { voice.mute(p.id); lobby(); }; li.append(q); } return li; }));
   $('lobTracks').hidden = CIRCUITS.length < 2; radios($('lobTracks'), 'ltrack', CIRCUITS.map((c) => [c.id, c.name]), room.track, (track) => net.send({ t: 'set', track }), !host || wait);
   radios($('lobLaps'), 'laps', [1, 2, 3, 5, 10, 15].map((n) => [n, String(n)]), room.laps, (laps) => net.send({ t: 'set', laps }), !host || wait);
@@ -438,6 +438,11 @@ function impact(c, v, mine) {
   for (let i = 0; i < Math.min(26, 4 + v * 1.6); i++) parts.emit(sx + (R() - 0.5) * 2, height(c.s) + 0.2 + R() * 0.5, sz + (R() - 0.5) * 2, wx * (0.3 + R() * 0.6) + (R() - 0.5) * 9, 1 + R() * 5, wz * (0.3 + R() * 0.6) + (R() - 0.5) * 9, 0.03 + R() * 0.04, 0, 0.3 + R() * 0.6, [9, 4.2, 1.1], 1, 9);
   if (v > 4) for (let i = 0; i < 6; i++) parts.emit(sx, height(c.s) + 0.4, sz, wx * 0.2 + (R() - 0.5) * 4, 1 + R() * 2, wz * 0.2 + (R() - 0.5) * 4, 0.7, 3.2, 1.3, [0.45, 0.44, 0.43], 0.35);
 }
+// A race code typed by hand, or a whole link pasted: links never open in the home screen version of the game
+$('codeF').onsubmit = (e) => {
+  e.preventDefault(); const v = $('codeIn').value.trim(), c = (v.match(/#race=([A-Za-z0-9]{6})(?![A-Za-z0-9])/) || v.replace(/[\s-]/g, '').match(/^([A-Za-z0-9]{6})$/))?.[1]; $('codeErr').hidden = !!c;
+  if (!c) return void ($('codeErr').textContent = 'A race code has 6 letters and numbers. Your friend sees it under Race friends.'); $('codeIn').value = ''; $('codeIn').blur(); openRoom(c.toUpperCase());
+};
 $('friends').onclick = () => (me ? openRoom(null) : ($('joinErr').textContent = 'Log in or create an account first, so your friends know who they are racing.', $('joinErr').hidden = false, $('name').focus()));
 $('lobOut').onclick = () => quitRoom();
 $('copy').onclick = async () => { const i = $('link'); try { await navigator.clipboard.writeText(i.value); } catch { i.focus(); i.select(); document.execCommand('copy'); } $('copy').textContent = 'Copied'; setTimeout(() => ($('copy').textContent = 'Copy link'), 1600); };

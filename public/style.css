@@ -161,3 +161,6 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
   .touch #tyres { top: 4.2rem; right: .6rem; width: 150px; gap: .3rem; } .touch #tyres .now { padding: .3rem .6rem; } .touch #tyres button { padding: .3rem .6rem; font-size: .85rem; }
   .touch #dash { right: 50%; transform: translateX(50%); bottom: .8rem; text-align: center; }
 }
+/* Joining by code */
+#codeF { margin-top: .7rem; } #codeF label { display: block; margin-bottom: .35rem; color: var(--dim); } #codeF[hidden] { display: none; } #codeF div { display: flex; gap: .5rem; } #codeF input { flex: 1; min-width: 0; font-size: 1rem; } #codeF button { background: rgba(245,241,232,.12); border: 1px solid var(--line); border-radius: 4px; padding: .5rem 1.1rem; font-weight: 600; } #codeErr { margin: .4rem 0 0; color: var(--gold); line-height: 1.4; }
+#lobCode { margin: .55rem 0 0; color: var(--dim); } #lobCode b { color: var(--gold); font-size: 1.25rem; letter-spacing: .14em; -webkit-user-select: text; user-select: text; }
