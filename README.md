@@ -43,9 +43,9 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 - The model (`public/ai/face_landmarker.task`, 3.8 MB) and the 14 MB engine load only when someone adds a photo. `tools/face-mesh.mjs` makes `public/facemesh.js`.
 
 ## Talking while racing
-- Voice (`public/voice.js`) goes straight between players' browsers (WebRTC). The server only introduces them, never carries or stores sound. Microphones start off; V switches yours, and each friend can be muted in the lobby.
+- Voice (`public/voice.js`) goes straight between players' browsers (WebRTC). Where two networks refuse a direct link (common on mobile data), the sound goes through our server with the race data after about 2.5 seconds (`public/codec.js`, `public/voice-worklet.js`; about 11 KB/s for each listener while someone speaks). It is passed on at once and never stored. Microphones start off; V switches yours, and each friend can be muted in the lobby.
 - Browsers allow a microphone only on https or localhost, so on a plain Wi-Fi link friends can listen and type but not speak.
-- Connected players' browsers learn each other's internet address, which is normal for direct voice calls. `VOICE_ICE` sets the helper servers (JSON); the default is Cloudflare's free STUN. Some mobile and office networks also need a paid TURN relay.
+- Connected players' browsers learn each other's internet address, which is normal for direct voice calls. `VOICE_ICE` sets the helper servers (JSON); the default is Cloudflare's free STUN. No paid TURN relay is needed.
 - Messages (T while racing) are kept in memory only, last 30 per room.
 
 ## Circuits and sound

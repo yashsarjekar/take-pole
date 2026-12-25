@@ -1,3 +1,4 @@
+import { pack as squeeze, unpack as open, toText, toBytes, loud, FRAME } from '../public/codec.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, lockPassword } from '../server/game.js';
@@ -47,6 +48,10 @@ test('browser prediction matches the server exactly, and packing loses nothing t
 });
 test('six cars start without touching, and a pile-up at turn 1 never breaks the numbers', () => { const cars = Array.from({ length: 6 }, (_, i) => gridCar(T, i)); assert.equal(stepRace(cars, cars.map(() => [0, 0, 0]), { laps: 1 }).length, 0); let hits = 0; for (let k = 0; k < 60 * 40; k++) hits += stepRace(cars, cars.map((c, i) => [steer(c)[0], 127, i % 2]), { laps: 1 }).length; assert.ok(hits > 0); for (const c of cars) assert.ok(Number.isFinite(c.x + c.vx + c.r) && Math.abs(c.lat) <= 19.01); });
 
+test('speech survives being packed for the trip through the server', () => {
+  let at = 0, e = 0, all = 0; for (let n = 0; n < 50; n++) { const f = Float32Array.from({ length: FRAME }, (_, k) => { const t = (n * FRAME + k) / 16000; return (0.3 * Math.sin(1130 * t) + 0.15 * Math.sin(4400 * t) + 0.05 * Math.sin(12000 * t)) * (0.6 + 0.4 * Math.sin(20 * t)); }), p = squeeze(f, at), g = open(toBytes(toText(p.bytes))); at = p.at; for (let k = 0; k < FRAME; k++) { e += (f[k] - g[k]) ** 2; all += f[k] ** 2; } }
+  const db = 10 * Math.log10(all / e); assert.ok(db > 18, `clear enough (${db.toFixed(1)} dB)`); assert.equal(loud(open(new Uint8Array(5))), 0); assert.ok(open(new Uint8Array(323).fill(255)).every(Number.isFinite));
+});
 test('talking: messages reach the whole room, late friends see them, voice notes go to one player only', async () => {
   const s = setup(), y = s.go('Yash'), v = s.go('Meera'), t = s.go('Third'); y.say({ t: 'join', token: y.p.token }); const code = y.ws.last('room').code; v.say({ t: 'join', token: v.p.token, code });
   y.say({ t: 'say', x: '  hi\n\u202e there  ' }); assert.deepEqual(v.ws.last('say'), { t: 'say', id: y.p.id, name: 'Yash', x: 'hi there' }); for (const x of ['', '   ', 5, null, {}]) y.say({ t: 'say', x }); y.say({ t: 'say', x: 'x'.repeat(900) }); assert.equal(v.ws.last('say').x.length, 140);
@@ -55,6 +60,9 @@ test('talking: messages reach the whole room, late friends see them, voice notes
   v.say({ t: 'mic', on: true }); const ps = y.ws.last('room').players, V = ps.find((p) => p.name === 'Meera'), Y = ps.find((p) => p.name === 'Yash'); assert.deepEqual([V.mic, Y.mic], [true, false]);
   y.say({ t: 'sig', to: V.id, sid: V.sid, d: { c: 1 } }); assert.deepEqual(v.ws.last('sig'), { t: 'sig', from: Y.id, sid: Y.sid, d: { c: 1 } }); assert.equal(t.ws.last('sig'), undefined);
   y.say({ t: 'sig', to: V.id, sid: V.sid + 99, d: { c: 2 } }); y.say({ t: 'sig', to: 'nobody', sid: 1, d: {} }); assert.equal(v.ws.last('sig').d.c, 1, 'old or unknown targets get nothing');
+  const x = toText(squeeze(new Float32Array(FRAME)).bytes); y.say({ t: 'v', to: [V.id], x }); assert.equal(v.ws.last('v'), undefined, 'nothing is passed on while the microphone is off');
+  v.say({ t: 'v', to: [Y.id, V.id, 'nobody', null], x }); assert.deepEqual(y.ws.last('v'), { t: 'v', from: V.id, x }); assert.equal(v.ws.last('v'), undefined); assert.equal(t.ws.last('v'), undefined, 'only for those who need it');
+  const count = () => y.ws.got.filter((m) => m.t === 'v').length; for (const bad of [{ to: [Y.id], x: 'short' }, { to: [Y.id], x: x + x }, { to: [Y.id], x: '<'.repeat(432) }, { to: Y.id, x }, { x }]) v.say({ t: 'v', ...bad }); assert.equal(count(), 1); for (let i = 0; i < 900; i++) v.say({ t: 'v', to: [Y.id], x }); assert.ok(count() <= 320, 'cannot flood a friend');
   v.ws.close(); assert.ok(!y.ws.last('room').players.some((p) => p.mic));
 });
 

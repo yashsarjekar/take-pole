@@ -13,7 +13,7 @@ const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
 export class Rooms {
   constructor({ game, tracks, load, now = () => performance.now(), auto = true, draw = randomInt }) { // draw: picks grid places; tests pass a repeatable one
-    this.draw = draw;
+    this.draw = draw; this.auto = auto;
     Object.assign(this, { game, tracks, load, now, rooms: new Map(), joins: 0 });
     if (auto) this.timer = setInterval(() => this.tick(), 5);
   }
@@ -63,7 +63,7 @@ export class Rooms {
       m.a.forEach((a, j) => { const k = m.k + j; if (!Array.isArray(a) || !int(a[0], -127, 127) || !int(a[1], -127, 127) || !int(a[2], 0, INPUT_MAX)) return; if (k > r.tick + 90) return; me.top = Math.max(me.top, k); if (k >= r.tick) me.inputs.set(k, [a[0], a[1], a[2]]); else me.last = [a[0], a[1], a[2] & ~RESPAWN]; });
       return;
     }
-    // Talking: messages go to the whole room; voice set-up notes go to one player, and the voice itself never passes through here
+    // Talking: messages go to the whole room; voice set-up notes go to one player, and the voice itself goes straight between players where their networks allow it
     if (m.t === 'say') {
       const text = typeof m.x === 'string' ? m.x.slice(0, 400).replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, 140) : ''; if (!text) return;
       if (!this.spend(me, 'say', 6, 8000)) throw new GameError('Slow down a little');
@@ -71,6 +71,11 @@ export class Rooms {
     }
     if (m.t === 'mic') { if (me.mic !== !!m.on && this.spend(me, 'mic', 10, 10e3)) { me.mic = !!m.on; this.share(r); } return; }
     if (m.t === 'sig') { const q = r.players.get(m.to); if (q && q !== me && q.on && q.sid === m.sid && m.d && typeof m.d === 'object' && this.spend(me, 'sig', 400, 10e3)) q.ws.send({ t: 'sig', from: me.id, sid: me.sid, d: m.d }); return; }
+    if (m.t === 'v') { // a piece of speech, only for players whose networks refuse a direct link. Passed on at once, never kept
+      if (!me.mic || typeof m.x !== 'string' || !/^[A-Za-z0-9+/]{431}=$/.test(m.x) || !Array.isArray(m.to) || m.to.length > 21 || !this.spend(me, 'v', 320, 10e3)) return;
+      if (!r.relayed) { r.relayed = true; if (this.auto) console.log('Voice: a room is using the server, because a direct link was refused'); }
+      for (const id of new Set(m.to)) { const q = r.players.get(id); if (q && q !== me && q.on) q.ws.send({ t: 'v', from: me.id, x: m.x }, true); } return;
+    }
     if (m.t === 'leave') { const ws = me.ws; if (r.phase === 'race' && me.slot >= 0) r.cars[me.slot] = null; me.slot = -1; this.drop(r, me); if (r.owner === me.id) r.owner = r.host; return ws.close(); }
     if (r.phase === 'race') return;
     if (m.t === 'ready') me.ready = !!m.on;

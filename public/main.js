@@ -312,10 +312,10 @@ const setHash = (h) => history.replaceState(null, '', location.pathname + locati
 function openRoom(code) {
   if (net) return; audio.start(); $('menu').hidden = true; $('lobby').hidden = false; $('lobMsg').textContent = 'Connecting…'; $('lobGo').disabled = true;
   $('chat').replaceChildren(); $('feed').firstElementChild.replaceChildren(); micSay('');
-  voice = makeVoice({ send: (m) => net?.send(m), ice: state.ice || [], onchange: micLook });
+  voice = makeVoice({ send: (m) => net?.send(m), ice: state.ice || [], onchange: micLook, context: () => audio.ctx, tell: micSay });
   net = connect(localStorage.token, code, T.id, {
     room(r) { room = r; if (r.track !== T.id) { if (voice.on) sessionStorage.mic = r.code; voice.close(); setHash('#race=' + r.code); net.close(); return goTrack(r.track); } setHash('#race=' + r.code); if (r.phase !== 'race' && race) { const g = race.grid, res = r.result, seen = race.me >= 0 || watching(); endRace(); mode = 'menu'; demo(); refresh().catch(() => {}); if (res && seen) podium(res.slice(0, 3).filter((q) => !q.out).map((q) => g.find((x) => x.id === q.id)).filter(Boolean), () => { mode = 'menu'; if (net) lobby(); }); } if (!race && mode !== 'podium') lobby(); voice.room(r); micLook(); if (sessionStorage.mic) { const again = sessionStorage.mic === r.code; delete sessionStorage.mic; if (again) micSwitch(); } },
-    sig(m) { voice?.signal(m); }, say(m) { chatLine(m, true); }, log(m) { $('chat').replaceChildren(); m.a.forEach((l) => chatLine(l)); },
+    sig(m) { voice?.signal(m); }, v(m) { voice?.hear(m.from, m.x); }, say(m) { chatLine(m, true); }, log(m) { $('chat').replaceChildren(); m.a.forEach((l) => chatLine(l)); },
     go(g) { show?.end(); startRace(g); }, s(m) { if (race && (race.me < 0 || m.c[race.me])) { race.correct(m); sim = race.car || sim; } },
     err(e) { if (e.fatal) { quitRoom(true); fail(new Error(e.m)); } else $('lobMsg').textContent = e.m; },
     lost() { net = null; hangUp(); const c = raceCode(); endRace(); menu(); if (c) ask('Connection lost', [['p', 'The link to the race dropped.']], [['again', 'Rejoin', true], ['no', 'Menu']]).then((a) => (a === 'again' ? openRoom(c) : setHash(''))); },
@@ -359,7 +359,7 @@ $('sayIn').onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); sa
 // Several times a second: show who is speaking, and turn the engines down so they can be heard
 setInterval(() => {
   if (!voice) return; speakers = voice.talking(); audio.duck(speakers.size > 0);
-  for (const li of $('lobCars').children) li.classList.toggle('talk', speakers.has(li.dataset.id)); others.forEach((o, i) => o && race && o.tag.classList.toggle('talk', speakers.has(race.grid[i].id)));
+  for (const li of $('lobCars').children) li.classList.toggle('talk', speakers.has(li.dataset.id) || (voice.speaking && li.dataset.id === room?.you)); $('mic').classList.toggle('loud', voice.speaking); $('lobMic').classList.toggle('loud', voice.speaking); others.forEach((o, i) => o && race && o.tag.classList.toggle('talk', speakers.has(race.grid[i].id)));
 }, 120);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 function startRace(g) {

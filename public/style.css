@@ -89,7 +89,7 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 
 /* Talking to each other */
 #lobMic, .mute { background: rgba(245,241,232,.12); border: 1px solid var(--line); border-radius: 4px; } #lobMic { display: inline-flex; align-items: center; gap: .5rem; padding: .55rem .9rem; font-weight: 700; } .mute { margin-left: .7rem; padding: .15rem .55rem; font-size: .85rem; color: var(--dim); }
-#lobMic.live, #mic.live { background: var(--good); color: #06240f; border-color: transparent; } .live .off { display: none; }
+#lobMic.live, #mic.live { background: var(--good); color: #06240f; border-color: transparent; } .live .off { display: none; } #lobMic.loud, #mic.loud { box-shadow: 0 0 0 3px var(--gold); }
 #micMsg { margin: .5rem 0 0; color: var(--gold); line-height: 1.4; } #chat { list-style: none; margin: .6rem 0 0; padding: 0; max-height: 8.5rem; overflow: auto; touch-action: pan-y; -webkit-user-select: text; user-select: text; } #chat li { padding: .18rem 0; line-height: 1.4; overflow-wrap: anywhere; } #chat b, #feed b { color: var(--dim); margin-right: .2rem; } #chat .me b, #feed .me b { color: var(--gold); }
 #chatF { display: flex; gap: .5rem; margin-top: .5rem; } #chatF button { background: rgba(245,241,232,.12); border: 1px solid var(--line); border-radius: 4px; padding: .6rem 1rem; font-weight: 600; }
 #lobCars .talk b::after, #order .talk b::after, #tags .talk::after { content: ' talking'; color: var(--good); font-weight: 600; font-size: .85em; }
