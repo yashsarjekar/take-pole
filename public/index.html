@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Take Pole</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/addons/"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="load"><b>TAKE POLE</b><span>Building the circuit…</span></div>
+<script src="boot.js"></script>
+
+<main id="menu" hidden>
+  <div id="keys" aria-label="Controls"><b>Controls</b><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>WASD</kbd> drive</span><span><kbd>Space</kbd> boost</span><span><kbd>C</kbd> camera</span><span><kbd>R</kbd> restart</span><span><kbd>P</kbd> pit stop</span><span><kbd>L</kbd> racing line</span><span><kbd>M</kbd> sound</span><span id="fKey"><kbd>F</kbd> full screen</span></div>
+  <header><h1>Take Pole</h1><p>Real circuits. Real rivals. One name at the top.</p></header>
+  <section id="throne" aria-label="Current number one">
+    <span class="tag" id="kTag">World No. 1</span>
+    <strong id="kName"></strong><span id="kTime" class="num"></span>
+    <span id="kHeld"></span>
+  </section>
+  <section id="act">
+    <div class="quick"><button id="gridBtn" class="main hot">Race the grid <small>22 cars</small></button><button id="go" class="main">Practice</button><button id="garBtn" class="main">Driver and car</button></div>
+    <p id="invite" hidden></p>
+    <form id="join"><div id="joinTabs"><button type="button" data-as="player">Create account</button><button type="button" data-as="login">Log in</button></div><label for="name">Driver name</label><input id="name" name="username" maxlength="16" autocomplete="username" spellcheck="false" required minlength="2"><div id="mailBox"><label for="mail">Email</label><input id="mail" name="email" type="email" autocomplete="email" maxlength="254" required><p class="note">For your account only. Other players never see it.</p></div><label for="pass">Password</label><input id="pass" name="password" type="password" minlength="8" maxlength="200" required><p id="joinErr" role="alert" hidden></p><div><button id="joinGo"></button></div></form>
+    <p id="status"></p>
+    <p id="acct" hidden><button id="setpw" type="button"></button> <button id="setmail" type="button"></button> <button id="logout" type="button">Log out</button></p>
+    <button id="friends" class="main">Race friends <small>by link</small></button>
+    <button id="chal" class="main"></button>
+  </section>
+  <div id="side">
+  <section id="opts" aria-label="Race options">
+    <fieldset id="tracks"><legend>Circuit</legend></fieldset>
+    <fieldset id="help"><legend>Driving help</legend></fieldset><p id="helpText"></p>
+    <fieldset id="rivals"><legend>Race against</legend></fieldset>
+    <fieldset id="cams"><legend>Camera</legend></fieldset>
+  </section>
+  <section id="lists">
+    <div role="tablist"><button role="tab" data-t="board" aria-selected="true">Fastest laps</button><button role="tab" data-t="reigns" aria-selected="false">Past No. 1s</button></div>
+    <ol id="rows"></ol>
+  </section>
+  </div>
+  <footer><a href="#" id="cred">Credits</a></footer>
+</main>
+
+<section id="setup" hidden aria-labelledby="setT">
+  <div class="card"><h2 id="setT">Race the grid</h2>
+    <fieldset id="setTracks"><legend>Circuit</legend></fieldset>
+    <fieldset id="setLaps"><legend>Laps</legend></fieldset>
+    <fieldset id="setPace"><legend>Other drivers</legend></fieldset>
+    <fieldset id="setSize"><legend>Cars on the grid</legend></fieldset>
+    <fieldset id="setWeather"><legend>Weather</legend></fieldset>
+    <fieldset id="setTyre"><legend>Starting tyres</legend></fieldset>
+    <p id="setNote"></p>
+    <div class="btns"><button id="setGo" class="hot">Start race</button><button id="setWatch">Watch as a broadcast</button><button id="setOut">Back</button></div></div>
+</section>
+<section id="garage" hidden aria-label="My driver and car">
+  <div id="garView"></div>
+  <div class="panel"><div role="tablist" id="garTabs"><button role="tab" data-g="driver" aria-selected="true">Driver</button><button role="tab" data-g="car" aria-selected="false">Car</button></div>
+    <div id="garForm"></div><p id="garMsg" role="status"></p><div class="btns"><button id="garSave" class="hot">Save</button><button id="garShut">Back</button></div></div>
+</section>
+<section id="face" hidden aria-labelledby="faceT">
+  <div class="card"><h2 id="faceT">Your face</h2>
+    <p>AI measures your face and shapes your driver's head to match. Look straight at the camera, in even light, without glasses.</p>
+    <div class="row"><canvas id="facePic" width="300" height="400" aria-label="Your photo"></canvas><div><canvas id="faceOut" width="150" height="200" aria-label="The part that is used"></canvas>
+    <div class="btns"><button id="faceFile" type="button">Choose a photo</button><button id="faceCam" type="button">Use the camera</button><input id="faceIn" type="file" accept="image/*" hidden></div></div></div>
+    <p id="faceSay" role="status"></p><p id="faceErr" role="alert"></p>
+    <p class="fine">Use only your own face. Your photo is measured on this device. A small face picture and the head shape are saved with your driver, and people you race can see them. You can remove them at any time.</p>
+    <div class="btns"><button id="faceOk" type="button" class="hot" disabled>Use this face</button><button id="faceNo" type="button">Cancel</button></div></div>
+</section>
+<section id="lobby" hidden aria-labelledby="lobT">
+  <div class="card"><h2 id="lobT">Race friends</h2>
+    <ol id="lobRes" hidden></ol>
+    <div id="lobLink"><label for="link">Send this link to your friends</label><div><input id="link" readonly><button id="copy" type="button">Copy link</button></div><p id="lobNote" hidden></p></div>
+    <ul id="lobCars"></ul>
+    <div id="talk"><button id="lobMic" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="off" d="M4 3l16 18"/></svg><span></span></button><p id="micMsg" role="status" hidden></p>
+      <ol id="chat" aria-live="polite" aria-label="Messages"></ol><form id="chatF"><input id="chatIn" type="text" maxlength="140" autocomplete="off" placeholder="Message everyone in this race" aria-label="Message"><button>Send</button></form></div>
+    <fieldset id="lobTracks"><legend>Circuit</legend></fieldset><fieldset id="lobLaps"><legend>Laps</legend></fieldset><fieldset id="lobFill"><legend>Cars on the grid (computer drivers fill the empty places)</legend></fieldset><fieldset id="lobPace"><legend>Computer drivers</legend></fieldset><fieldset id="lobWeather"><legend>Weather</legend></fieldset><fieldset id="lobTyre"><legend>Your starting tyres</legend></fieldset><fieldset id="lobTeam"><legend>Your team</legend></fieldset>
+    <p id="lobMsg" role="status"></p>
+    <div class="btns"><button id="lobGo" class="hot"></button><button id="lobOut">Leave</button></div></div>
+</section>
+<div id="tags" aria-hidden="true"></div>
+<div id="hud" hidden>
+  <div id="timer"><span id="lap" class="num">0:00.000</span><span id="delta" class="num"></span></div>
+  <div id="target"><span id="tName"></span> <span id="tTime" class="num"></span></div>
+  <div id="flag" hidden></div>
+  <div id="tower" hidden><div class="top"><b id="towLap"></b><button id="towGap" type="button" title="Switch gaps (G)"></button></div><ol id="order"></ol></div>
+  <div id="feed" hidden><ol aria-live="polite"></ol><form id="sayF" hidden><input id="sayIn" type="text" maxlength="140" autocomplete="off" placeholder="Message, then Enter" aria-label="Message"></form></div>
+  <button id="mic" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="off" d="M4 3l16 18"/></svg></button>
+  <canvas id="map" width="220" height="220"></canvas>
+  <div id="dash"><div id="revs"></div><div class="row"><span id="gear" class="num">1</span><span id="spd" class="num">0</span><small>km/h</small></div><div id="ers"><i></i></div><small id="ersL">Boost</small></div>
+  <div id="mode"></div>
+  <div id="tyres" hidden><div class="now"><em id="tyNow" class="tyre"></em><div><b id="tyWear" class="num"></b><div class="bar"><i id="tyBar"></i></div><small id="tyLeft"></small></div></div><button id="pitBtn" type="button" title="Pit (P)"><span id="pitTxt"></span> <kbd>P</kbd></button><button id="tyPick" type="button" title="Next tyres (Q)">Next <em id="tyNext" class="tyre"></em> <kbd>Q</kbd></button></div>
+  <div id="tele" hidden><i id="teBar"></i><div class="who"><b id="tePos"></b><img id="teFace" alt="" hidden><div><strong id="teName"></strong><small id="teTeam"></small></div><em id="teTyre" class="tyre"></em></div><div class="nums"><span><b id="teSpd" class="num"></b><small>km/h</small></span><span><b id="teGear" class="num"></b><small>gear</small></span><span><b id="teRpm" class="num"></b><small>rpm</small></span></div><div class="bars"><label>RPM</label><div><i id="teRpmB"></i></div><span></span><label>Throttle</label><div><i id="teGasB"></i></div><span id="teGas" class="num"></span><label>Brake</label><div><i id="teBrkB"></i></div><span id="teBrk" class="num"></span></div><div class="g"><canvas id="gball" width="132" height="132"></canvas><b id="teG" class="num"></b></div></div>
+  <div id="radio" hidden aria-live="polite"><i></i><div><b id="raWho"></b><small id="raFrom"></small><p id="raText"></p></div></div>
+  <div id="tvBar" hidden><div id="tvViews" role="group" aria-label="Camera"></div><div role="group" aria-label="Driver"><button id="tvPrev" type="button" aria-label="Car ahead">◀</button><button id="tvNext" type="button" aria-label="Car behind">▶</button><button id="tvMulti" type="button" aria-pressed="false">Multi-view</button><button id="tvRadio" type="button" aria-pressed="true">Radio voice</button></div></div>
+  <div id="multi" hidden><div id="mv1"><span></span></div><div id="mv2"><span></span></div><div id="mvData"><div class="head"><span>Driver</span><span>Last lap</span><span>Best</span><span>km/h</span><span>Tyre</span><span>Used</span></div><ol id="mvRows"></ol></div></div>
+  <button id="quit" aria-label="Back to menu">Menu</button>
+  <div id="touch" hidden><button data-k="l" aria-label="Steer left">◀</button><button data-k="r" aria-label="Steer right">▶</button><button data-k="b" aria-label="Brake">Brake</button><button data-k="e" aria-label="Boost">Boost</button></div>
+</div>
+<button id="full" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path class="grow" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="shrink" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
+<p id="tip" role="status" hidden></p>
+<div id="podium" hidden><div><span id="poTag"></span><strong id="poName"></strong><small id="poTeam"></small></div><button id="poSkip" type="button">Skip</button></div>
+<div id="count" hidden></div>
+<dialog id="dlg"><h2></h2><div class="body"></div><div class="btns"></div></dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

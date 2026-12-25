@@ -1,0 +1,38 @@
+{
+ "teacher": {
+  "lap": 93190,
+  "params": 3363,
+  "bytes": 13452
+ },
+ "studentFloat": {
+  "lap": "crashed at 3970m",
+  "params": 297,
+  "bytes": 1188
+ },
+ "studentInt8Raw": {
+  "lap": "crashed at 3958m"
+ },
+ "studentInt8Tuned": {
+  "lap": 91568,
+  "params": 297,
+  "bytes": 305
+ },
+ "rivals": [
+  [
+   "ACE",
+   91568,
+   null
+  ],
+  [
+   "PRO",
+   97964,
+   306
+  ],
+  [
+   "ROOKIE",
+   106022,
+   242
+  ]
+ ],
+ "house": 97964
+}

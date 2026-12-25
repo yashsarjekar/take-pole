@@ -1,0 +1,89 @@
+# Take Pole
+
+A browser racing game on real circuit layouts (Monza, Silverstone, Spa, Suzuka, Interlagos, Yas Marina). Set a lap at Monza, qualify, then challenge for the World No. 1 spot. It is free. Or race a full 22-car grid, alone or with friends by link, or watch a race as a TV-style broadcast.
+
+    npm install
+    npm start        # http://localhost:4180
+    npm run lan      # same, but people on your Wi-Fi can join
+    npm run stats    # how the player test is going
+    npm test
+
+Needs PostgreSQL running, with an empty database called `takepole` (`createdb takepole`). Another address: `DATABASE_URL=postgresql://...`. `DB=some-file.json` uses a plain file instead, for quick tests. The first start copies an existing `data/db.json` into Postgres once and leaves the file alone.
+
+## How the No. 1 spot changes hands
+1. Practice is free and unlimited.
+2. Get within 107% of the No. 1 lap to qualify.
+3. Challenge the No. 1 ghost as often as you like, free. The prize is the title, never cash.
+4. A strictly faster clean lap takes the spot. Ties stay with the holder.
+
+## Counting the player test
+`npm run stats` shows, for each starting day, how many new players came, finished a lap, came back the next day, and had a friend join their race. The browser remembers what it has reported (`localStorage.seen`); the server keeps only totals, never who. One person on two devices counts twice.
+
+## Accounts and racing friends
+- Accounts are a driver name and a password (stored only as a scrypt hash). New accounts also give an email. It is private, only its shape is checked, and nothing is sent yet: confirming addresses and resetting passwords need a mail service.
+- "Race friends" makes a room with a 6-character code: `/#race=CODE`. The host picks circuit, laps, weather and grid size; computer drivers fill the empty places. The race starts when everyone is ready. Up to 6 people, 22 cars.
+- `server/rooms.js` runs the race 60 times a second and decides everything. `public/net.js` runs the same physics ahead of it, so your own car reacts at once, and corrects itself when the server disagrees.
+- Races are held in memory: restarting the server ends them. Accounts, looks, laps, records and wins are kept in Postgres (`server/store.js`). Only one server may use a database at a time. Players deleted with a database app disappear from the game within about 5 seconds; anything else changed by hand needs a restart.
+- To play over the internet the game must be hosted online behind HTTPS. `npm run lan` is plain HTTP, so use it only on a Wi-Fi you trust.
+
+## Racing the grid
+- `shared/race.js` holds the rules: tyres (Soft, Medium, Hard, Intermediate, Wet), wear, rain, pit stops, finishing order. `shared/ai.js` drives the computer cars. Both run the same in the browser and on the server.
+- P asks for a pit stop, Q picks the next tyres, I shows telemetry, G switches the timing tower between gap ahead and gap to the leader.
+- Pace names: Rookie, Club, Pro, Ace. At Monza they lap in about 117, 109, 104 and 101 seconds.
+- After the flag `public/ceremony.js` shows the winner climbing out and the podium. Space skips it.
+
+## Broadcast
+- "Watch as a broadcast" runs a race of computer drivers. Keys 1 to 6 pick Director, Trackside, Helicopter, Kerb, On board, Pit lane; arrows change driver; X opens multi-view. `public/tv.js` has the cameras, `public/broadcast.js` the graphics.
+- Team radio (`public/radio.js`) is written lines, triggered by what happens in the race and read by the browser's own speech voices. They are not recordings.
+
+## Driver and car
+- `public/garage.js` is the editor, `public/people.js` builds the people, `public/fleet.js` makes light copies of the cars for the full grid.
+- Face from a photo: `public/head.js` runs Google's MediaPipe Face Landmarker in the player's browser. It finds the face, turns it straight, uses 468 of the points as the front of a 3D head and grows the skull, ears, neck and hair around it. The full photo is never uploaded. A 360 x 480 face picture with the points added to the end is saved; `server/face.js` checks both and cuts out hidden details. Removing it deletes it. Faces saved before this still show as flat pictures.
+- The MediaPipe library tries to report its use to Google. The `connect-src 'self'` rule in `server/server.js` blocks that; keep it.
+- The model (`public/ai/face_landmarker.task`, 3.8 MB) and the 14 MB engine load only when someone adds a photo. `tools/face-mesh.mjs` makes `public/facemesh.js`.
+
+## Talking while racing
+- Voice (`public/voice.js`) goes straight between players' browsers (WebRTC). The server only introduces them, never carries or stores sound. Microphones start off; V switches yours, and each friend can be muted in the lobby.
+- Browsers allow a microphone only on https or localhost, so on a plain Wi-Fi link friends can listen and type but not speak.
+- Connected players' browsers learn each other's internet address, which is normal for direct voice calls. `VOICE_ICE` sets the helper servers (JSON); the default is Cloudflare's free STUN. Some mobile and office networks also need a paid TURN relay.
+- Messages (T while racing) are kept in memory only, last 30 per room.
+
+## Circuits and sound
+- `shared/circuits.js` lists the circuits. Monza's surroundings come from map data; the others have real road shape and width, but `public/scenery.js` places their stands, trees and buildings. They are flat apart from Suzuka's bridge.
+- To add a circuit: put its data in `shared/tracks/`, add a line to `shared/circuits.js`, and run `npm test`.
+- `public/engine.js` computes the engine, crash and tyre sounds with maths; there are no recordings. `public/audio.js` mixes them.
+
+## Difficulty
+- Driving help (Full / Some / None) blends the player's inputs with the racing line in `shared/assist.js`. It runs before inputs are recorded, so laps are verified exactly the same way.
+- `node tools/human-test.mjs` drives laps with a rough model of keyboard players (late reactions, wobbly aim). Use it to compare settings; it is not a substitute for real players.
+- `node train/rivals.js` picks the slower AI rivals and THE MACHINE's opening lap from the AI's training history.
+
+## How it works
+- `shared/sim.js`: deterministic physics. A lap is just its input bytes; the server re-drives it, so times cannot be faked.
+- `train/`: a neural driver learns by evolution strategies, is distilled into a much smaller network, then quantised to int8 (`npm run train`, then `node train/compress.js`). Results: `models/report.json`.
+- `tools/`: import the track and its surroundings from open data.
+
+## Putting it online (Railway)
+- The `Dockerfile` builds it. It sets `HOSTED=1`: listen to the outside, trust the proxy's `X-Real-IP` and `X-Forwarded-Host`, and wait for the old version to let go of the database during an update. Never set it on a server without such a proxy.
+- Needs a Postgres service, and `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the game's service. Health check path: `/health`.
+- Exactly one copy (replica), never put to sleep: races live in memory. An update ends races that are on.
+- `.railwayignore` and `.dockerignore` keep `data/` (old player records) and the tests off the host. Records on this Mac are not copied online.
+- One 22-car race used about 4% of one M1 core. A first visit downloads about 3.4 MB, plus about 8 MB the first time somebody adds a photo.
+
+## Before going public
+- Add a privacy notice, a "delete my account" button and database backups.
+- Face pictures are personal data: add a way to report one, a privacy notice, and an age rule.
+- Input replay stops fake times, not bots: a program could still drive a legal lap. Review suspicious No. 1 laps.
+- Get legal advice on names, and trademarks.
+
+## Credits
+Track geometry (all circuits): [TUMFTM racetrack-database](https://github.com/TUMFTM/racetrack-database), LGPL-3.0. Monza surroundings: © OpenStreetMap contributors, ODbL. Sky, asphalt and grass photos: [Poly Haven](https://polyhaven.com) (`kloofendal_48d_partly_cloudy_puresky`, `asphalt_02`, `leafy_grass`), CC0, prepared with `tools/prepare-textures.mjs`. 3D engine: three.js, MIT. Face finder, its model and face mesh: Google MediaPipe, Apache-2.0. Not affiliated with Formula 1, the FIA or any circuit.
+
+## Look of the game
+- `Picture` in `public/fx.js` draws every frame: scene, cockpit, motion blur, glow, finish. If a computer is slow, the size drops step by step, never below 1 pixel per screen pixel on sharp displays; after that edge smoothing and glow go.
+- Car paint writes alpha 0 as a mark for the motion blur, so the canvas must stay opaque (`alpha: false`), or the car turns black.
+- Test in a real browser window too: headless Chrome hid that fault.
+- Full screen: the corner button or F. iPhone browsers do not allow it; there, use Share > Add to Home Screen.
+- Cameras: driver's seat (default), behind, roof, nose. Press C to change.
+- `public/brands.js` holds every team, sponsor and logo. All are invented; no real racing team or company is shown. Names were picked because their .com address was unregistered on 24 Dec 2026, which is not a trademark check.
+- `public/pits.js` builds the eleven team garages and the trackside panels. The car's paint is in `livery()` in `public/car.js`.

@@ -1,0 +1,11 @@
+# Never send these to the web host: old player records, tests, private settings
+data
+node_modules
+test
+tools
+train
+.claude
+.env*
+.DS_Store
+**/.DS_Store
+README.md

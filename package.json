@@ -1,0 +1,18 @@
+{
+  "name": "take-pole",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "lan": "LAN=1 node server/server.js",
+    "stats": "node tools/stats.mjs",
+    "train": "node train/teacher.js 540 && node train/compress.js 100",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
+    "pg": "8.23.1",
+    "three": "0.188.0"
+  }
+}
