@@ -171,6 +171,7 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 
 .watching #touch { display: none; } body.touch.watching #map { display: block; }
 @media (max-width: 700px), (max-height: 500px) { body.touch.watching #tele { width: max-content; } body.touch.watching #order small { display: none; } } @media (max-width: 700px) and (orientation: portrait) { body.touch.watching #radio { left: 200px; right: 8px; transform: none; width: auto; } } @media (max-height: 500px) { body.touch.watching #tele { bottom: 3.4rem; padding: .3rem .9rem; } body.touch.watching #order li { grid-template-columns: 1.1rem 3px 2.1rem 1fr 1.05rem; } }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* iPhones otherwise enlarge text when turned sideways */
 /* Phones while driving: everything small and along the edges, so the road stays free. Upright: one band across the sky. Sideways: down the two sides. */
 @media (max-width: 700px), (max-height: 500px) {
   body.touch #quit { top: 8px; right: 8px; height: 38px; padding: 0 .6rem; font-size: 13px; }
@@ -192,7 +193,7 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
   body.touch.racing #timer { left: 138px; transform: none; } body.touch:not(.racing) #timer { left: 8px; top: 52px; transform: none; } body.touch #tyres { top: 52px; left: 138px; right: 88px; width: auto; max-width: 190px; } body.touch #radio { top: 154px; max-width: calc(100vw - 16px); } body.touch #flag { top: 200px; } body.touch #dash { right: 12px; bottom: 100px; } body.touch.racing #feed { left: 8px; bottom: 100px; top: auto; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  body.touch #tyres { top: 94px; left: 8px; right: auto; width: 124px; } body.touch #radio { top: 48px; max-width: 320px; } body.touch #flag { top: 92px; } body.touch #dash { right: 50%; transform: translateX(50%); bottom: 10px; } body.touch.racing #feed { left: auto; right: 8px; top: 152px; bottom: auto; width: 170px; } body.touch.racing #feed li { margin-left: auto; }
+  body.touch #tyres { top: 94px; left: 8px; right: auto; width: 124px; } body.touch #radio { top: 48px; max-width: min(320px, calc(100% - 268px)); } body.touch #flag { top: 100px; max-width: calc(100% - 268px); } body.touch #dash { right: 50%; transform: translateX(50%); bottom: 10px; } body.touch.racing #feed { left: auto; right: 8px; top: 152px; bottom: auto; width: 170px; } body.touch.racing #feed li { margin-left: auto; }
 }
 @media (max-width: 350px) { body.touch.racing #timer { display: none; } } @media (max-width: 400px) { body.touch.racing:has(#mic:not([hidden])) #timer { display: none; } } /* no room beside the microphone */
 /* Tablets: the map under the tyres, not under the driver list */
