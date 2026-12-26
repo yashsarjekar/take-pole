@@ -32,13 +32,13 @@ try { window.TP_TRACK = new URLSearchParams(location.search).get('track') || loc
     var how = steps(), box = document.createElement('div'), add = function (tag, text, to) { var e = document.createElement(tag); if (text) e.textContent = text; (to || box).appendChild(e); return e; };
     shown = none; box.id = 'gpu'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-labelledby', 'gpuT'); var card = add('div');
     add('h2', none ? 'Turn on graphics to play' : 'Graphics acceleration is off', card).id = 'gpuT';
-    add('p', none ? 'Your browser is not letting this page draw in 3D, so the game cannot start.' : 'Your browser is drawing the game without the graphics card. It will be slow and jerky.', card);
+    add('p', none ? 'Your browser is not letting this page draw in 3D, so the game cannot start.' : 'Your browser would have to draw the game without the graphics card. It would be slow and jerky.', card);
     add('p', 'How to turn it on in ' + how.name + ':', card).className = 'how'; var ol = add('ol', '', card); how.list.forEach(function (t) { add('li', t, ol); });
     var row = add('div', '', card); row.className = 'btns'; var b;
     if (how.url) { b = add('button', 'Copy address', row); b.className = 'hot'; b.onclick = function () { var me = this, ok = function () { me.textContent = 'Copied. Paste it in a new tab'; }, old = function () { var i = add('textarea', how.url, card); i.select(); try { document.execCommand('copy'); ok(); } catch (e) { me.textContent = how.url; } i.remove(); }; if (navigator.clipboard && isSecureContext) navigator.clipboard.writeText(how.url).then(ok, old); else old(); }; }
     b = add('button', 'Check again', row); b.onclick = function () { location.reload(); };
-    if (!none) { b = add('button', 'Play anyway', row); b.onclick = function () { try { sessionStorage.slowOk = '1'; } catch (e) { /* private window */ } box.remove(); }; }
-    document.body.appendChild(box); if (none) { document.getElementById('load').remove(); aboutIn(box); }
+    if (!none) { b = add('button', 'Play anyway', row); b.onclick = function () { try { sessionStorage.slowOk = '1'; } catch (e) { /* private window */ } var about = document.getElementById('about'); if (about) document.getElementById('menu').appendChild(about); box.remove(); start(); }; }
+    document.body.appendChild(box); if (none) document.getElementById('load').remove(); aboutIn(box);
   }
   window.TP_GPU = function () { // 'none', 'software' or 'ok', with the name the browser gives the graphics card
     var gl = null, name = '', strict = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) { /* treated as none */ }
@@ -50,7 +50,11 @@ try { window.TP_TRACK = new URLSearchParams(location.search).get('track') || loc
     return { state: slow ? 'software' : 'ok', name: name };
   };
   var gpu = window.TP_GPU(), told = false; try { told = sessionStorage.slowOk === '1'; } catch (e) { /* private window */ }
+  // The game itself loads only where it can run. Without a graphics card it would freeze the page for half a minute, also for Google's page checker
+  var begun = false;
+  function start() { if (begun) return; begun = true; var s = document.createElement('script'); s.type = 'module'; s.src = 'main.js'; s.onerror = function () { failed({ message: '' }); }; document.body.appendChild(s); }
   if (gpu.state === 'none') graphics(true); else if (gpu.state === 'software' && !told) graphics(false);
+  window.TP_READY = function () { if (gpu.state === 'ok' || (gpu.state === 'software' && told)) start(); }; // called at the end of the page
   function failed(e) { if (!document.getElementById('load')) return; stop('The game could not start', ['Something went wrong while loading. Check your connection and try again.', String((e.reason && e.reason.message) || e.message || '').slice(0, 160)]); }
   addEventListener('error', failed); addEventListener('unhandledrejection', failed);
 })();
