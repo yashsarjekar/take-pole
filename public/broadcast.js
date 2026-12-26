@@ -13,6 +13,9 @@ const lapText = (ms) => { if (!ms) return '-'; const m = Math.floor(ms / 60000);
 const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const tyreMark = (e, k) => { if (e.dataset.k === String(k)) return; e.dataset.k = k; e.textContent = TYRES[k].id; e.style.setProperty('--c', hex(TYRES[k].color)); e.title = TYRES[k].name; };
 
+// A phone in the hand: little room, so only what a driver needs (the layout is at the end of style.css)
+export const phone = () => document.body.classList.contains('touch') && (innerWidth <= 700 || innerHeight <= 500);
+
 // ---------- timing tower ----------
 export class Tower {
   constructor(race, pick) { this.race = race; this.mode = localStorage.gaps === 'leader' ? 'leader' : 'next'; this.moved = new Map(); this.was = new Map(); const box = $('order'); box.replaceChildren();
@@ -21,11 +24,12 @@ export class Tower {
   label() { $('towGap').textContent = this.mode === 'next' ? 'Gap to car ahead' : 'Gap to leader'; }
   flip() { this.mode = this.mode === 'next' ? 'leader' : 'next'; localStorage.gaps = this.mode; this.label(); }
   draw(rows, focus, talking, now) {
-    const { cars, grid, laps } = this.race, lead = cars[rows[0]?.i]; if (!lead) return; put($('towLap'), lead.fin ? 'Finished' : `Lap ${Math.min(laps, Math.max(1, lead.lap + 1))}/${laps}`);
-    this.rows.forEach((r, k) => { const q = rows[k]; r.li.hidden = !q || ((innerWidth <= 700 || innerHeight <= 500) && k > 2 && Math.abs(k - rows.findIndex((w) => w.i === (this.race.me >= 0 ? this.race.me : focus))) > 2); /* a phone shows the front three and the cars around you */ if (!q) { r.i = null; return; } const c = cars[q.i], g = grid[q.i]; r.i = q.i;
+    const { cars, grid, laps } = this.race, lead = cars[rows[0]?.i]; if (!lead) return; const mine = this.race.me >= 0 && phone() ? rows.findIndex((w) => w.i === this.race.me) : -1, from = Math.max(0, Math.min(rows.length - 3, mine - 1));
+    put($('towLap'), (mine >= 0 ? `P${mine + 1}/${rows.length} · ` : '') + (lead.fin ? 'Finished' : `Lap ${Math.min(laps, Math.max(1, lead.lap + 1))}/${laps}`));
+    this.rows.forEach((r, k) => { const q = rows[k]; r.li.hidden = !q || (mine >= 0 ? k < from || k > from + 2 : (innerWidth <= 700 || innerHeight <= 500) && k > 2 && Math.abs(k - rows.findIndex((w) => w.i === (this.race.me >= 0 ? this.race.me : focus))) > 2); /* on a phone a driver sees the car ahead and the car behind; someone watching, the front three as well */ if (!q) { r.i = null; return; } const c = cars[q.i], g = grid[q.i]; r.i = q.i;
       const w = this.was.get(q.i); if (w && w !== q.pos) this.moved.set(q.i, [now + 2600, q.pos < w]); this.was.set(q.i, q.pos); const mv = this.moved.get(q.i), hot = mv && mv[0] > now;
       put(r.pos, String(q.pos)); r.bar.style.background = colourOf(g); put(r.code, g.code); r.code.title = g.name; tyreMark(r.tyre, c.tyre); put(r.stops, String(c.stops)); const d = this.mode === 'next' ? q.toNext : q.toLeader;
-      put(r.gap, c.pit ? 'in pit' : k === 0 ? (this.mode === 'next' ? 'Interval' : 'Leader') : q.laps > 0 && this.mode === 'leader' ? `+${q.laps} lap${q.laps > 1 ? 's' : ''}` : d == null ? '' : '+' + d.toFixed(d < 100 ? 3 : 1));
+      put(r.gap, c.pit ? 'in pit' : k === 0 ? (this.mode === 'next' && mine < 0 ? 'Interval' : 'Leader') : q.laps > 0 && this.mode === 'leader' ? `+${q.laps} lap${q.laps > 1 ? 's' : ''}` : d == null ? '' : '+' + d.toFixed(d < 100 ? 3 : 1));
       const cls = [q.i === this.race.me ? 'me' : '', q.i === focus ? 'on' : '', hot ? (mv[1] ? 'gain' : 'drop') : '', talking?.has(g.id) ? 'talk' : '', c.pit ? 'pit' : ''].filter(Boolean).join(' '); if (r.li.className !== cls) r.li.className = cls; });
   }
 }
@@ -51,7 +55,7 @@ export function dataScreen(race, all, focus = 0) {
 // ---------- your tyres and the call to the pits ----------
 export function tyreCard(c, race, want, next) {
   const left = Math.max(0, Math.round((1 - c.wear) * 100)), laps = Math.max(0, (1 - c.wear) * life(c.tyre, race.laps)); tyreMark($('tyNow'), c.tyre); put($('tyWear'), `${left}%`); $('tyBar').style.transform = `scaleX(${left / 100})`; $('tyBar').style.background = left > 45 ? 'var(--good)' : left > 20 ? 'var(--gold)' : 'var(--hot)'; put($('tyLeft'), `about ${laps.toFixed(laps < 3 ? 1 : 0)} laps left`);
-  tyreMark($('tyNext'), next); const last = c.lap >= race.laps - 1; $('pitBtn').disabled = last && !c.pit; put($('pitTxt'), c.pit === 2 ? 'Changing tyres' : c.pit ? 'In the pit lane' : last ? 'Last lap' : want ? 'Pitting this lap' : 'Pit this lap'); $('pitBtn').classList.toggle('want', want || !!c.pit);
+  tyreMark($('tyNext'), next); const last = c.lap >= race.laps - 1; $('pitBtn').disabled = last && !c.pit; put($('pitTxt'), phone() ? (c.pit ? 'In pit' : last ? 'Last lap' : want ? 'Pitting' : 'Pit') : c.pit === 2 ? 'Changing tyres' : c.pit ? 'In the pit lane' : last ? 'Last lap' : want ? 'Pitting this lap' : 'Pit this lap'); $('pitBtn').classList.toggle('want', want || !!c.pit);
 }
 let capT;
 export function caption({ g, text, from }) { const c = $('radio'); c.hidden = false; c.style.setProperty('--c', colourOf(g)); put($('raWho'), `${g.code} team radio`); put($('raFrom'), from); put($('raText'), text.replace(/\bP (\d)/g, 'P$1')); clearTimeout(capT); capT = setTimeout(() => (c.hidden = true), 5200); }

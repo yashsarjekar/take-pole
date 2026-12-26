@@ -22,7 +22,7 @@ import { makeCrews, makeFlag } from './people.js';
 import { makeCeremony } from './ceremony.js';
 import { makeGarage } from './garage.js';
 import { VIEWS, aim, place as placeCam, shotSpace, Director, Inset } from './tv.js';
-import { Tower, Telemetry, dataScreen, tyreCard, caption, hideCaption, colourOf } from './broadcast.js';
+import { Tower, Telemetry, dataScreen, phone, tyreCard, caption, hideCaption, colourOf } from './broadcast.js';
 import { makeRadio } from './radio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -153,7 +153,7 @@ function readInput() {
 }
 
 // ---------- game state ----------
-let state, mode = 'menu', cam = CAMS.includes(localStorage.cam) ? localStorage.cam : 'seat', run = null, sim, prev, drv, ghost = null, acc = 0, ghostPtr = 0, countEnd = 0, cool = false, shownCount = -1;
+let state, mode = 'menu', cam = CAMS.includes(localStorage.cam) ? localStorage.cam : isTouch && innerHeight > innerWidth ? 'chase' : 'seat', run = null, sim, prev, drv, ghost = null, acc = 0, ghostPtr = 0, countEnd = 0, cool = false, shownCount = -1;
 let show = null; // the podium scene, while it plays
 const watch = location.hash === '#watch'; // the AI drives your car; laps are never submitted
 const snap = (c) => ({ x: c.x, y: c.y, hx: c.hx, hy: c.hy });
@@ -165,6 +165,10 @@ const pilot = () => (T.id === 'monza' ? bots.ACE.make() : (c) => {
   return [Math.round(Math.max(-1, Math.min(1, e * 2)) * 127), c.vx < Math.min(90, Math.sqrt(16 / bend)) ? 127 : -90, 0];
 });
 function demo() { sim = newCar(); prev = snap(sim); drv = pilot(); ghost = null; run = null; cool = false; }
+
+// In a phone held upright the steering wheel would fill half the screen, so unless the player chose a camera the view is from behind the car
+const ownView = () => { if (!isTouch || localStorage.cam) return; const c = innerHeight > innerWidth ? 'chase' : 'seat'; if (c !== cam) { cam = c; camPos = null; blur.cut(); for (const i of document.querySelectorAll('input[name=cam]')) i.checked = i.value === cam; } };
+addEventListener('resize', ownView);
 
 async function refresh() {
   state = await api('state?track=' + T.id);
@@ -494,14 +498,14 @@ function raceHud(c, dot) {
   const f = $('flag'); if (c.fin) { f.hidden = false; f.textContent = `Finished P${place}`; } else if (c.vx < 2 && race.tick > 300 && !keys.has('g') && !c.pit) { f.hidden = false; f.textContent = 'Stuck? Hold R'; } else if (now > noteT) f.hidden = true;
 }
 function drawRivals(dt, f) {
-  let near = []; camera.updateMatrixWorld(); side.setFromMatrixColumn(camera.matrixWorld, 0); const E = camera.position, tv = watching(), wet = wetness(race.rules, race.tick, T), stops = [];
+  let near = []; camera.updateMatrixWorld(); side.setFromMatrixColumn(camera.matrixWorld, 0); const E = camera.position, tv = watching(), wet = wetness(race.rules, race.tick, T), stops = [], small = phone();
   race.cars.forEach((c, i) => {
     const o = others[i]; if (c?.pit) { const m = metres(c), b = boxAt(c.box); if (c.pit === 2 || (c.pit === 1 && b - m < 130) || (c.pit === 3 && m - b < 45)) { const k = ((Math.round(b / T.ds) % T.N) + T.N) % T.N, p = at(k, PIT.box), off = b - Math.round(b / T.ds) * T.ds; stops.push({ team: TEAMS[race.grid[i].team], x: p.x + T.tx[k] * off, y: p.y, z: p.z + T.ty[k] * off, turn: -Math.atan2(T.ty[k], T.tx[k]), busy: c.pit === 2 && c.pitT > 8, d: (p.x - E.x) ** 2 + (p.z - E.z) ** 2 }); } }
     if (!o) { if (c && i === race.me) { if (race.shownTyre !== c.tyre) me3.setTyre(TYRES[(race.shownTyre = c.tyre)].color); if (c.pit === 2) me3.group.position.y += 0.07; } return; }
     o.car.group.visible = !!c; if (!c) { o.tag.hidden = true; return; } if (o.tyre !== c.tyre) o.car.setTyre((o.tyre = c.tyre));
     const p = race.at(i, f); pose(o.car.group, p.x, p.y, p.hx, p.hy, c, c.s - ((1 - f) * c.vx) / TICK); if (c.pit === 2 && c.pitT > 8) o.car.group.position.y += 0.07; o.car.update(dt, c.vx, c.steer, -c.pedal, c.boosting || (wet > 0.1 && frames % 16 < 8), E, tv ? 70 : 48);
     const dx = p.x - E.x, dz = p.y - E.z, d = Math.hypot(dx, dz) || 1; tagV.set(p.x, 1.75 + o.car.group.position.y, p.y).project(camera);
-    const show = tagV.z < 1 && d > 4 && d < (tv ? 120 : 75) && tagV.x > -1.05 && tagV.x < ($('multi').hidden ? 1.05 : 0.34) && !c.pit && !(tv && (i === filmed && tvOut.kind === 'onboard')); o.tag.hidden = !show; if (show) { o.tag.style.transform = `translate(-50%,-100%) translate(${((tagV.x + 1) / 2) * innerWidth}px,${((1 - tagV.y) / 2) * innerHeight}px)`; o.tag.style.opacity = Math.min(1, ((tv ? 130 : 85) - d) / 40); }
+    const show = tagV.z < 1 && d > 4 && d < (tv ? 120 : small ? 45 : 75) && tagV.x > -1.05 && tagV.x < ($('multi').hidden ? 1.05 : 0.34) && !c.pit && !(tv && (i === filmed && tvOut.kind === 'onboard')); o.tag.hidden = !show; if (show) { o.tag.style.transform = `translate(-50%,-100%) translate(${((tagV.x + 1) / 2) * innerWidth}px,${((1 - tagV.y) / 2) * innerHeight}px)`; o.tag.style.opacity = Math.min(1, ((tv ? 130 : 85) - d) / 40); }
     if (wet > 0.05 && c.vx > 28 && d < 140 && Math.random() < 0.55) for (const s of [-0.8, 0.8]) parts.emit(p.x - p.hx * 2.2 - p.hy * s, o.car.group.position.y + 0.3, p.y - p.hy * 2.2 + p.hx * s, p.hx * c.vx * 0.45, 1.6 + Math.random() * 2.2, p.hy * c.vx * 0.45, 0.7, 4.5, 0.75, [0.62, 0.65, 0.7], 0.13 * Math.min(1, wet * 2));
     if (d > 260 || (tv && i === filmed && tvOut.kind === 'onboard')) return; const v = Math.abs(c.vx), g = (o.gear = gearFor(v, o.gear)), rx = (c.hx * c.vx - c.hy * c.vy) - ear.x, rz = (c.hy * c.vx + c.hx * c.vy) - ear.z;
     near.push({ id: i, rpm: v < 4 ? 0.12 + 0.6 * Math.max(0, c.pedal) : revsFor(v, g, c.pedal), pedal: Math.max(0, c.pedal), dist: d, pan: (dx * side.x + dz * side.z) / d, toward: -(rx * dx + rz * dz) / d });

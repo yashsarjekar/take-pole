@@ -124,7 +124,7 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 .multi #tele { left: calc(35vw + 60px); grid-template-columns: auto auto 170px; } .multi #tele .g { display: none; } .multi #radio { right: calc(30vw + 1.6rem); bottom: 9.5rem; }
 .watching #timer, .watching #dash, .watching #tyres, .watching #mic { display: none; } .watching #map { bottom: .6rem; }
 @media (max-width: 1100px) { #tele .g, #tele .who small { display: none; } #tele { grid-template-columns: auto auto 150px; } } @media (max-width: 900px) { #tower { width: 200px; } #tele { grid-template-columns: auto auto; bottom: 7rem; } #tele .bars { display: none; } #multi { width: 40vw; } #tvBar button { padding: .35rem .55rem; font-size: .85rem; } }
-@media (max-width: 700px) { #tower { left: .5rem; top: 4.4rem; width: 176px; --row: clamp(13px, calc((100vh - 330px) / 23), 19px); } #tower .top { font-size: .8rem; } #tyres { top: 8.4rem; right: .6rem; width: 140px; } .racing #feed { left: .6rem; top: auto; bottom: 14rem; } #radio { left: .6rem; right: .6rem; width: auto; } #tele .who { min-width: 0; } .racing.touch #map { display: none; } #multi { left: .5rem; right: .5rem; width: auto; top: auto; height: 44vh; } .multi #tele, .multi #tower { display: none; } }
+@media (max-width: 700px) { #tower { left: .5rem; top: 4.4rem; width: 176px; --row: clamp(13px, calc((100vh - 330px) / 23), 19px); } #tower .top { font-size: .8rem; } #tyres { top: 8.4rem; right: .6rem; width: 140px; } .racing #feed { left: .6rem; top: auto; bottom: 14rem; } #radio { left: .6rem; right: .6rem; width: auto; } #tele .who { min-width: 0; } #multi { left: .5rem; right: .5rem; width: auto; top: auto; height: 44vh; } .multi #tele, .multi #tower { display: none; } }
 
 /* Winner */
 #podium { position: fixed; inset: 0; pointer-events: none; z-index: 4; } #podium > div { position: absolute; left: 50%; bottom: 3rem; transform: translateX(-50%); text-align: center; background: var(--panel); border-top: 5px solid var(--gold); padding: .9rem 2.4rem; border-radius: 0 0 6px 6px; max-width: calc(100vw - 2rem); } #podium span { color: var(--gold); font-weight: 700; } #podium strong { display: block; font: italic 900 clamp(1.8rem, 5vw, 3.2rem)/1.05 Arial, sans-serif; letter-spacing: -.03em; overflow-wrap: anywhere; } #podium small { color: var(--dim); } #poSkip { pointer-events: auto; position: absolute; right: 1.2rem; top: 1.1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: .6rem 1rem; font-weight: 600; }
@@ -156,10 +156,8 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 .touch.seat #dash { display: none; } /* the steering wheel shows it */
 /* a phone held sideways: a short driver list above the thumbs, the clock in the middle */
 @media (max-height: 500px) and (min-width: 701px) {
-  #tower { top: .5rem; left: .5rem; width: 190px; --row: 18px; } #tower .top { font-size: .78rem; padding: .25rem .5rem; } #towGap { font-size: .68rem; } .racing.touch #map { display: none; }
+  #tower { top: .5rem; left: .5rem; width: 190px; --row: 18px; } #tower .top { font-size: .78rem; padding: .25rem .5rem; } #towGap { font-size: .68rem; }
   .racing #timer { left: 50%; top: .5rem; transform: translateX(-50%); } .racing #feed { left: 13.5rem; top: 4rem; }
-  .touch #tyres { top: 4.2rem; right: .6rem; width: 150px; gap: .3rem; } .touch #tyres .now { padding: .3rem .6rem; } .touch #tyres button { padding: .3rem .6rem; font-size: .85rem; }
-  .touch #dash { right: 50%; transform: translateX(50%); bottom: .8rem; text-align: center; }
 }
 /* Joining by code */
 #codeF { margin-top: .7rem; } #codeF label { display: block; margin-bottom: .35rem; color: var(--dim); } #codeF[hidden] { display: none; } #codeF div { display: flex; gap: .5rem; } #codeF input { flex: 1; min-width: 0; font-size: 1rem; } #codeF button { background: rgba(245,241,232,.12); border: 1px solid var(--line); border-radius: 4px; padding: .5rem 1.1rem; font-weight: 600; } #codeErr { margin: .4rem 0 0; color: var(--gold); line-height: 1.4; }
@@ -170,3 +168,34 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 #load.stopped { overflow: auto; align-content: safe center; } #load #about, #gpu #about { width: 100%; max-width: 520px; margin: 1rem auto; text-align: left; }
 @media (max-width: 900px) { #about { grid-column: 1; } }
 @media (min-width: 901px) { #menu { grid-template-rows: none; grid-auto-rows: max-content; } #act { min-height: calc(100vh - 24rem); } }
+
+.watching #touch { display: none; } body.touch.watching #map { display: block; }
+@media (max-width: 700px), (max-height: 500px) { body.touch.watching #tele { width: max-content; } body.touch.watching #order small { display: none; } } @media (max-width: 700px) and (orientation: portrait) { body.touch.watching #radio { left: 200px; right: 8px; transform: none; width: auto; } } @media (max-height: 500px) { body.touch.watching #tele { bottom: 3.4rem; padding: .3rem .9rem; } body.touch.watching #order li { grid-template-columns: 1.1rem 3px 2.1rem 1fr 1.05rem; } }
+/* Phones while driving: everything small and along the edges, so the road stays free. Upright: one band across the sky. Sideways: down the two sides. */
+@media (max-width: 700px), (max-height: 500px) {
+  body.touch #quit { top: 8px; right: 8px; height: 38px; padding: 0 .6rem; font-size: 13px; }
+  body.touch #hud:not([hidden]) ~ #full { top: 8px; right: 66px; width: 38px; height: 38px; } body.touch #mic { top: 8px; right: 110px; width: 38px; height: 38px; }
+  body.touch #timer { top: 8px; left: 50%; right: auto; transform: translateX(-50%); width: auto; max-width: none; padding: 3px 8px; gap: 6px; } body.touch #timer #lap { font-size: 16px; } body.touch #timer #delta { font-size: 13px; min-width: 0; }
+  body.touch #target { top: 8px; left: 8px; transform: none; padding: 4px 8px; font-size: 12px; white-space: normal; max-width: 118px; }
+  body.touch #map { top: 52px; bottom: auto; left: auto; right: 8px; width: 74px; height: 96px; }
+  body.touch #dash { width: 96px; } body.touch #spd { font-size: 1.6rem; } body.touch #gear { font-size: 1.2rem; } body.touch #revs, body.touch #ers { height: 5px; } body.touch #ersL { display: none; }
+  body.touch:not(.watching) #tower { top: 8px; left: 8px; width: 124px; --row: 18px; } body.touch:not(.watching) #tower .top { padding: 3px 6px; font-size: 11.5px; white-space: nowrap; } body.touch:not(.watching) #towGap { display: none; }
+  body.touch:not(.watching) #order li { grid-template-columns: 1.1rem 3px 2.1rem 1fr; gap: 4px; padding: 0 6px 0 0; font-size: 12px; } body.touch:not(.watching) #order :is(.tyre, small) { display: none; }
+  body.touch #tyres { grid-template-columns: 1fr 1fr; gap: 4px; } body.touch #tyres .now { grid-column: 1/3; padding: 3px 8px; gap: 8px; } body.touch #tyNow { font-size: 1rem; } body.touch #tyres .now > div { display: flex; align-items: center; gap: 8px; } body.touch #tyWear { font-size: 12px; } body.touch #tyres .bar { flex: 1; margin: 0; } body.touch #tyLeft { display: none; }
+  body.touch #tyres button { justify-content: center; min-height: 36px; padding: 0 4px; font-size: 12px; white-space: nowrap; }
+  body.touch #radio { bottom: auto; right: auto; left: 50%; transform: translateX(-50%); width: max-content; } body.touch #radio div { padding: 4px 10px; font-size: 12px; } body.touch #radio p { margin: 0; } body.touch #raFrom { display: none; }
+  body.touch #flag { padding: 4px 10px; font-size: 13px; } body.touch #count:not(.words) { font-size: 6rem; } body.touch #tags div { font-size: .66rem; padding: 0 .3rem; border-bottom-width: 2px; }
+  body.touch.racing #feed { width: min(46vw, 220px); font-size: 12px; } body.touch #feed li { padding: 2px 6px; margin-top: 3px; } body.touch.racing #feed li:nth-last-child(n+3) { display: none; }
+  body.touch #touch button { background: rgba(11,14,20,.42); width: 74px; height: 74px; bottom: 16px; } body.touch #touch button:active { background: rgba(240,80,47,.85); } body.touch #touch [data-k=l] { left: 10px; } body.touch #touch [data-k=r] { left: 92px; } body.touch #touch [data-k=b] { right: 10px; } body.touch #touch [data-k=e] { right: 92px; width: 62px; height: 62px; }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  body.touch.racing #timer { left: 138px; transform: none; } body.touch:not(.racing) #timer { left: 8px; top: 52px; transform: none; } body.touch #tyres { top: 52px; left: 138px; right: 88px; width: auto; max-width: 190px; } body.touch #radio { top: 154px; max-width: calc(100vw - 16px); } body.touch #flag { top: 200px; } body.touch #dash { right: 12px; bottom: 100px; } body.touch.racing #feed { left: 8px; bottom: 100px; top: auto; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  body.touch #tyres { top: 94px; left: 8px; right: auto; width: 124px; } body.touch #radio { top: 48px; max-width: 320px; } body.touch #flag { top: 92px; } body.touch #dash { right: 50%; transform: translateX(50%); bottom: 10px; } body.touch.racing #feed { left: auto; right: 8px; top: 152px; bottom: auto; width: 170px; } body.touch.racing #feed li { margin-left: auto; }
+}
+@media (max-width: 350px) { body.touch.racing #timer { display: none; } } @media (max-width: 400px) { body.touch.racing:has(#mic:not([hidden])) #timer { display: none; } } /* no room beside the microphone */
+/* Tablets: the map under the tyres, not under the driver list */
+@media (min-width: 701px) and (min-height: 501px) {
+  body.touch.racing #map { left: auto; right: 1.2rem; top: 17.5rem; bottom: auto; } body.touch.racing #timer { left: 50%; transform: translateX(-50%); } body.touch.racing #flag { top: 4.8rem; max-width: 300px; text-align: center; } body.touch.racing #feed { top: 9.5rem; } body.touch.racing #radio { bottom: 14rem; }
+}
