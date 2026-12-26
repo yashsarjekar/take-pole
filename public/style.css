@@ -195,6 +195,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* iPhones othe
 @media (max-height: 500px) and (orientation: landscape) {
   body.touch #tyres { top: 94px; left: 8px; right: auto; width: 124px; } body.touch #radio { top: 48px; max-width: min(320px, calc(100% - 268px)); } body.touch #flag { top: 100px; max-width: calc(100% - 268px); } body.touch #dash { right: 50%; transform: translateX(50%); bottom: 10px; } body.touch.racing #feed { left: auto; right: 8px; top: 152px; bottom: auto; width: 170px; } body.touch.racing #feed li { margin-left: auto; }
 }
+/* Very low screens (an iPhone with Larger Text, sideways): a smaller map and only the newest message, clear of Boost and Brake */
+@media (max-height: 330px) and (orientation: landscape) { body.touch #map { width: 65px; height: 84px; } body.touch #flag { font-size: 11.5px; padding: 3px 8px; } body.touch.racing #feed { top: 138px; } body.touch.racing #feed li { max-width: 170px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } body.touch.racing #feed li:nth-last-child(n+2) { display: none; } }
 @media (max-width: 350px) { body.touch.racing #timer { display: none; } } @media (max-width: 400px) { body.touch.racing:has(#mic:not([hidden])) #timer { display: none; } } /* no room beside the microphone */
 /* Tablets: the map under the tyres, not under the driver list */
 @media (min-width: 701px) and (min-height: 501px) {
