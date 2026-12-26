@@ -55,6 +55,8 @@ export class Rooms {
     if (r.phase !== 'race' || me.slot < 0) r.players.delete(me.id);
     this.newHost(r); if (![...r.players.values()].some((q) => q.on)) r.empty = this.now(); this.share(r);
   }
+  // Somebody deleted their account: out of every race, along with what they wrote
+  forget(ids) { for (const r of this.rooms.values()) for (const id of ids) { const me = r.players.get(id); if (me?.on) this.message(r, me, { t: 'leave' }); else if (me) { if (r.phase === 'race' && me.slot >= 0) r.cars[me.slot] = null; r.players.delete(id); this.share(r); } r.talk = r.talk.filter((l) => l.id !== id); } }
   newHost(r) { if (!r.players.get(r.host)?.on) r.host = [...r.players.values()].find((q) => q.on)?.id ?? r.host; }
   message(r, me, m) {
     const host = r.host === me.id;
@@ -102,7 +104,7 @@ export class Rooms {
       const race = { laps: r.laps, weather: r.weather }, seat = Array(11).fill(0), people = on.map((q) => { const p = this.game.db.players[q.id], a = cleanAvatar(p?.avatar, q.name); return { id: q.id, name: q.name, code: a.code, team: q.team, box: q.team * 2 + seat[q.team]++, tyre: q.tyre >= 0 ? q.tyre : r.weather === 'rain' ? 4 : 1, avatar: a, ownAvatar: !!p?.avatar, face: p?.face || null, car: cleanCar(p?.car) }; });
       const bots = field(r.fill - on.length, people, r.pace, race, 1 + this.draw(1e6)), grid = [...bots]; for (const p of people) grid.splice(bots.length ? this.draw(Math.floor(grid.length / 3), grid.length + 1) : grid.length, 0, p); // people start from the middle or back, with cars to pass
       on.forEach((q) => (q.slot = grid.findIndex((g) => g.id === q.id)));
-      Object.assign(r, { T, race, cars: grid.map((g, i) => gridCar(T, i, g)), names: grid, tick: 0, t0: this.now() + LEAD_IN, phase: 'race', first: 0, result: null });
+      Object.assign(r, { T, race, cars: grid.map((g, i) => gridCar(T, i, g)), names: grid, tick: 0, t0: this.now() + LEAD_IN, phase: 'race', first: 0, result: null }); this.game.bump?.(on.length > 1 ? 'friends' : 'alone');
       this.share(r); for (const q of r.players.values()) if (q.on) this.sendGo(r, q);
     } finally { r.starting = false; }
   }

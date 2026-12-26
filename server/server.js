@@ -31,6 +31,13 @@ const HOUSE = { name: house.name, bytes: Buffer.from(house.data, 'base64') };
 let store = null, db = null, game = null, rooms = null;
 const track = (id) => { if (id != null && !CIRCUITS.some((c) => c.id === id)) throw new GameError('No such circuit', 404); return loadTrack(id ?? 'monza'); };
 
+// Pages people can find with a search engine. The address of the site is written into them: SITE if set, otherwise the domain Railway has for this service
+const PAGES = { '/': 'index.html', '/f1-reaction-test': 'pages/reaction.html', '/race-with-friends': 'pages/friends.html', '/racing-words': 'pages/words.html', '/circuits': 'pages/circuits.html' };
+const SITE = (process.env.SITE || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : `http://localhost:${PORT}`)).replace(/\/+$/, '');
+const TEXTS = {
+  '/robots.txt': ['text/plain; charset=utf-8', `User-agent: *\nAllow: /api/state\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`],
+  '/sitemap.xml': ['application/xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.keys(PAGES).map((p) => `  <url><loc>${SITE}${p}</loc></url>`).join('\n')}\n</urlset>\n`],
+};
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
 const MOUNTS = [['/shared/', 'shared'], ['/three/', 'node_modules/three/build'], ['/addons/', 'node_modules/three/examples/jsm'], ['/models/drivers.json', 'models/drivers.json'], ['/face/', 'node_modules/@mediapipe/tasks-vision'], ['/', 'public']];
 const MAX_BODY = Math.ceil((MAX_TICKS * BYTES_PER_TICK * 4) / 3) + 2048;
@@ -39,7 +46,7 @@ const MAX_BODY = Math.ceil((MAX_TICKS * BYTES_PER_TICK * 4) / 3) + 2048;
 const files = new Map(), squeeze = promisify(gzip);
 async function load(file) {
   const s = await stat(file); if (!s.isFile()) throw new Error('not a file'); const tag = `"${s.size.toString(36)}-${Math.round(s.mtimeMs).toString(36)}"`, old = files.get(file); if (old?.tag === tag) return old;
-  const data = await readFile(file), zip = data.length > 1000 && /\.(html|m?js|css|json|svg|wasm)$/.test(file) ? await squeeze(data, { level: 6 }) : null, f = { tag, data, zip }; files.set(file, f); return f;
+  let data = await readFile(file); if (file.endsWith('.html')) data = Buffer.from(data.toString().replaceAll('{{site}}', SITE)); const zip = data.length > 1000 && /\.(html|m?js|css|json|svg|wasm)$/.test(file) ? await squeeze(data, { level: 6 }) : null, f = { tag, data, zip }; files.set(file, f); return f;
 }
 const hits = new Map();
 setInterval(() => hits.clear(), 60e3).unref();
@@ -67,10 +74,13 @@ const POST = {
   '/api/login': [10, (t, b) => game.login(b.name, b.password)],
   '/api/logout': [10, (t) => game.logout(t)],
   '/api/password': [5, (t, b) => game.setPassword(t, b.password, b.old)],
+  '/api/remove': [5, async (t, b) => { const { id } = await game.remove(t, b.password); rooms.forget([id]); return {}; }],
   '/api/look': [40, (t, b) => game.look(t, b)],
   '/api/face': [10, (t, b) => game.setFace(t, b.data ?? null)],
   '/api/practice': [30, async (t, b) => game.practice(t, lapBytes(b.data), await track(b.track))],
   '/api/count': [60, (t, b) => game.count(b.what, String(b.day))],
+  '/api/visit': [60, (t, b) => { if (!Object.hasOwn(PAGES, b.page)) throw new GameError('Nothing to count'); return game.visit(b.page, b); }],
+  '/api/played': [60, (t, b) => game.played(b.what)],
   '/api/attempt': [20, (t) => game.startAttempt(t)],
   '/api/challenge': [20, (t, b) => game.finishAttempt(t, b.attempt, lapBytes(b.data))],
 };
@@ -92,8 +102,10 @@ const server = http.createServer(async (req, res) => {
       throw new GameError('Not found', 404);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new GameError('Not allowed', 405);
-    const [pre, dir] = MOUNTS.find(([m]) => p.startsWith(m));
-    const base = path.join(ROOT, dir), rel = decodeURIComponent(p.slice(pre.length)) || (pre === '/' ? 'index.html' : '');
+    if (Object.hasOwn(TEXTS, p)) { const [type, text] = TEXTS[p]; res.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=3600', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : text); }
+    if (p.length > 1 && p.endsWith('/') && Object.hasOwn(PAGES, p.slice(0, -1))) { res.writeHead(301, { location: p.slice(0, -1) + url.search }); return res.end(); }
+    const [pre, dir] = Object.hasOwn(PAGES, p) ? ['/', 'public'] : MOUNTS.find(([m]) => p.startsWith(m));
+    const base = path.join(ROOT, dir), rel = Object.hasOwn(PAGES, p) ? PAGES[p] : decodeURIComponent(p.slice(pre.length));
     const file = path.join(base, rel);
     if (file !== base && !file.startsWith(base + path.sep)) throw new GameError('Not found', 404);
     const f = await load(file).catch(() => { throw new GameError('Not found', 404); }), zip = f.zip && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), data = zip ? f.zip : f.data;
@@ -124,7 +136,7 @@ async function open() {
   }
   game = new Game({ file: process.env.DB, store, db, house: HOUSE }); await game.saved(); rooms = new Rooms({ game, tracks: CIRCUITS, load: track });
   // Notice players deleted with a database app while the game is on
-  if (store) setInterval(async () => { try { const gone = await store.missing(game.db); if (gone.length) { game.forget(gone); console.log(`${gone.length} deleted player(s) removed from the game`); } } catch (e) { console.error('Could not check for deleted players:', e.message); } }, 5000).unref();
+  if (store) setInterval(async () => { try { const gone = await store.missing(game.db); if (gone.length) { game.forget(gone); rooms.forget(gone); console.log(`${gone.length} deleted player(s) removed from the game`); } } catch (e) { console.error('Could not check for deleted players:', e.message); } }, 5000).unref();
 }
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { setTimeout(() => process.exit(0), 4000).unref(); if (game) await store?.close(); process.exit(0); });
 server.on('error', (e) => { if (e.code !== 'EADDRINUSE') throw e; console.error(`Take Pole is already running. Open http://localhost:${PORT}\nTo restart it, press Ctrl + C in the window where it runs, then try again.`); process.exit(1); });

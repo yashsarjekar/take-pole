@@ -36,3 +36,13 @@ test('players deleted straight from Postgres leave the game, and do not come bac
     s = new PgStore(URL, sc); g = new Game({ store: s, db: await s.open(old), house, now }); await g.saved(); assert.deepEqual(Object.keys(g.db.players), ['house'], 'the old file is not copied in a second time'); assert.ok(g.ghost(g.reign.lap).ms > 0);
   } finally { await s.close(); const c = new PgStore(URL); await c.pool.query(`drop schema if exists ${sc} cascade`); await c.pool.end(); }
 });
+test('an account deleted by its player is gone from Postgres too, with the name free again', { skip: !up && 'Postgres is not running' }, async () => {
+  const sc = schema + '_own', house = { name: 'HOUSE', bytes: lap(15) }; let t = 1e12, s = new PgStore(URL, sc); const now = () => t, q = async (x) => (await s.pool.query(x)).rows;
+  try {
+    let g = new Game({ store: s, db: await s.open(), house, now }); const a = g.register('Ana', await lockPassword('a-long-password'), 'ana@example.com'), b = g.register('Bo'); g.setFace(a.token, jpg()); for (const p of [a, b]) g.practice(p.token, lap(17));
+    const k = g.startAttempt(a.token); t += 200e3; g.finishAttempt(a.token, k.attempt, lap(17)); await g.saved(); await q(`insert into tickets values ('t1','${a.id}','r','x',1,now())`); assert.equal(g.state().king.name, 'Ana');
+    const late = g.setPassword(a.token, 'another-password', 'a-long-password').catch((e) => e.message); await g.remove(a.token, 'a-long-password'); await late; await g.saved();
+    for (const [n, c] of [['players', 'id'], ['sessions', 'player'], ['laps', 'player'], ['records', 'player'], ['faces', 'player'], ['attempts', 'player'], ['tickets', 'player'], ['reigns', 'player']]) assert.equal((await q(`select 1 from ${n} where ${c}='${a.id}'`)).length, 0, n);
+    assert.equal(g.state().king.name, 'HOUSE'); const again = g.register('Ana'); await g.saved(); assert.deepEqual(await s.missing(g.db), []); const daily = structuredClone(g.db.daily); await s.close(); s = new PgStore(URL, sc); g = new Game({ store: s, db: await s.open(), house, now }); assert.equal(g.me(again.token).name, 'Ana'); assert.equal(g.me(b.token).name, 'Bo'); assert.deepEqual(g.db.daily, daily);
+  } finally { await s.close(); const c = new PgStore(URL); await c.pool.query(`drop schema if exists ${sc} cascade`); await c.pool.end(); }
+});

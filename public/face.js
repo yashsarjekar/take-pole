@@ -20,7 +20,7 @@ export function faceTexture(face, skin) {
     g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })(); ready.set(key, p); p.catch(() => ready.delete(key)); return p;
 }
 
-// The window where the player picks a photo. Gives { data, skin, hairC } or null.
+// The window where the player picks a photo. Gives { data, skin, hairC, style } or null; style: their own hairstyle is in the data.
 let open = null;
 export function pickFace() {
   if (open) return open; const pic = $('facePic'), g = pic.getContext('2d'), out = $('faceOut').getContext('2d'), CW = pic.width, CH = pic.height; let cam = null, video = null, raf = 0, made = null, turn = 0;
@@ -29,7 +29,7 @@ export function pickFace() {
   const show = (src, w, h, spots) => { const k = (video ? Math.max : Math.min)(CW / w, CH / h), x = (CW - w * k) / 2, y = (CH - h * k) / 2; g.save(); g.fillStyle = '#181d27'; g.fillRect(0, 0, CW, CH); if (video) { g.translate(CW, 0); g.scale(-1, 1); } g.drawImage(src, x, y, w * k, h * k); g.restore(); if (spots) { g.fillStyle = 'rgba(255,178,26,.85)'; for (const p of spots) g.fillRect(x + p.x * w * k - 0.6, y + p.y * h * k - 0.6, 1.3, 1.3); } };
   const clear = () => { made = null; $('faceOk').disabled = true; out.clearRect(0, 0, 150, 200); }, stopCam = () => { cancelAnimationFrame(raf); cam?.getTracks().forEach((t) => t.stop()); cam = video = null; $('faceCam').textContent = 'Use the camera'; };
   const use = async (c) => { const mine = ++turn; clear(); show(c, c.width, c.height); say('Measuring your face. The first time takes a few seconds.'); await new Promise((r) => setTimeout(r, 60));
-    try { const m = await (await import('./head.js')).measure(c); if (mine !== turn || !open) return; show(c, c.width, c.height, m.spots); out.drawImage(m.portrait, 0, 0, 150, 200); made = m; $('faceOk').disabled = false; say('Found 478 points on your face.' + (m.turned > 18 ? ' Your head is turned a little; a straight look gives a better likeness.' : '')); } catch (e) { if (mine === turn && open) say(e.message, true); } };
+    try { const m = await (await import('./head.js')).measure(c); if (mine !== turn || !open) return; show(c, c.width, c.height, m.spots); out.drawImage(m.portrait, 0, 0, 150, 200); made = m; $('faceOk').disabled = false; say('Found 478 points on your face' + (m.style ? ', and your hairstyle.' : '. No hair found, so your driver gets a shaved head.') + (m.turned > 18 ? ' Your head is turned a little; a straight look gives a better likeness.' : '')); } catch (e) { if (mine === turn && open) say(e.message, true); } };
   open = new Promise((done) => {
     const end = (r) => { turn++; stopCam(); clear(); say(); $('face').hidden = true; g.clearRect(0, 0, CW, CH); $('faceIn').value = ''; removeEventListener('keydown', esc, true); open = null; done(r); }, esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
     addEventListener('keydown', esc, true); say(); clear(); g.fillStyle = '#181d27'; g.fillRect(0, 0, CW, CH); $('faceCam').hidden = !navigator.mediaDevices?.getUserMedia; $('face').hidden = false; $('faceFile').focus();
@@ -37,7 +37,7 @@ export function pickFace() {
     $('faceIn').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let c; try { const b = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, 1600 / Math.max(b.width, b.height)); c = canvas(Math.round(b.width * k), Math.round(b.height * k)); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); } catch { return say('This picture cannot be opened. Try a JPG or PNG photo.', true); } if (!open) return; stopCam(); use(c); };
     $('faceCam').onclick = async () => { say(); if (video) { if (!video.videoWidth) return; const c = canvas(video.videoWidth, video.videoHeight); c.getContext('2d').drawImage(video, 0, 0); stopCam(); return use(c); }
       try { const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false }); if (!open) return s.getTracks().forEach((t) => t.stop()); turn++; clear(); cam = s; const v = document.createElement('video'); v.playsInline = v.muted = true; v.srcObject = s; await v.play(); if (!cam) return; video = v; $('faceCam').textContent = 'Take the photo'; const loop = () => { if (!video) return; if (v.videoWidth) show(v, v.videoWidth, v.videoHeight); raf = requestAnimationFrame(loop); }; loop(); } catch { stopCam(); say('The camera is not available. Allow it in your browser, or choose a photo instead.', true); } };
-    $('faceNo').onclick = () => end(null); $('faceOk').onclick = () => { if (made) end({ data: made.data, skin: nearest(SKINS, made.skin), hairC: made.hair ? nearest(HAIRC, made.hair) : null }); };
+    $('faceNo').onclick = () => end(null); $('faceOk').onclick = () => { if (made) end({ data: made.data, skin: nearest(SKINS, made.skin), hairC: made.hair ? nearest(HAIRC, made.hair) : null, style: made.style }); };
   });
   return open;
 }

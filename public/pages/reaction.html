@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-page="/f1-reaction-test">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>F1-Style Reaction Test: Lights Out and Go | Take Pole</title>
+<meta name="description" content="Five red lights, then lights out. Test your reaction time in milliseconds, free, on phone or computer. See how you compare with an F1 driver.">
+<link rel="canonical" href="{{site}}/f1-reaction-test">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Take Pole">
+<meta property="og:title" content="F1-Style Reaction Test: Lights Out and Go | Take Pole">
+<meta property="og:description" content="Five red lights, then lights out. Test your reaction time in milliseconds, free, on phone or computer. See how you compare with an F1 driver.">
+<meta property="og:url" content="{{site}}/f1-reaction-test">
+<meta property="og:image" content="{{site}}/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/pages/page.css">
+<script type="module" src="/count.js"></script>
+</head>
+<body>
+<header class="top"><a class="logo" href="/">TAKE POLE</a><nav aria-label="Pages"><a href="/f1-reaction-test" aria-current="page">Reaction test</a><a href="/race-with-friends">Race friends</a><a href="/circuits">Circuits</a><a href="/racing-words">Racing words</a></nav></header>
+<main>
+<div class="hero"><h1>F1-style reaction test</h1>
+<p class="lead">Five red lights come on, one by one. The moment they all go out, tap. That is how a Grand Prix starts, and your time is in milliseconds.</p></div>
+<button id="test" type="button" aria-describedby="how"><span class="gantry" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="say">Tap to start</span><span id="sub">or press the space bar</span></button>
+<ul class="marks" aria-live="polite"><li>Last <b id="last">-</b></li><li>Your best <b id="best">-</b></li><li>Average of last 5 <b id="avg">-</b></li></ul>
+<div class="go"><button id="share" class="plain" type="button" hidden>Share my time</button><a class="play" href="/">Now use it in a race</a><span>Free, in this browser.</span></div>
+<p id="how">Wait for the lights to go <em>out</em>. Tap too early and it is a jump start. The wait after the fifth light is different every time, so you cannot count it.</p>
+
+<h2>What is a good reaction time?</h2>
+<p>Most people take about 250 milliseconds, a quarter of a second, to react to something they see. Formula 1 drivers usually get away in about 200 milliseconds, after years of practice at exactly this.</p>
+<div class="wide"><table><thead><tr><th>Your time</th><th>What it means</th></tr></thead><tbody class="num">
+<tr><td>Under 100 ms</td><td>A lucky guess. Nobody sees and reacts that fast, so it counts as a jump start here.</td></tr>
+<tr><td>100 to 199 ms</td><td>As quick as the front row of a Grand Prix.</td></tr>
+<tr><td>200 to 249 ms</td><td>Faster than most people. A good start.</td></tr>
+<tr><td>250 to 299 ms</td><td>Normal for a rested adult.</td></tr>
+<tr><td>300 ms and over</td><td>You lost a place or two. Try again when you are not tired.</td></tr></tbody></table></div>
+
+<h2>How the start lights work</h2>
+<p>At a real race the cars stop on the grid and five pairs of red lights come on, one second apart. The officials hold them for a moment, then switch all of them off together. There is no green light. Lights out is the signal to go.</p>
+<p>The drivers never know how long the hold will be. Move early and you get a penalty, so guessing costs more than it wins.</p>
+
+<h2>How to get a faster time</h2>
+<ul><li>Watch the whole row of lights, not one of them.</li><li>Rest your finger on the screen or key before the fifth light.</li><li>Take five tries and look at your average. One good time can be luck.</li><li>Use a wired mouse or a keyboard if you can. Screens, wireless mice and touch panels each add some milliseconds, so compare times on the same device.</li></ul>
+<p>In Take Pole a quick start is worth places straight away: you begin in the middle of a 22-car grid. <a href="/">Race the grid</a>, or <a href="/race-with-friends">challenge your friends</a>.</p>
+</main>
+<footer class="foot"><p>Take Pole is a free, independent racing game. It is unofficial and has no link to Formula 1, its teams, its drivers or the circuits. F1 and Formula 1 are trademarks of Formula One Licensing BV.</p></footer>
+<script type="module" src="/pages/reaction.js"></script>
+</body>
+</html>

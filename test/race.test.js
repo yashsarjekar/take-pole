@@ -91,3 +91,7 @@ test('rain: slicks lose grip, wets keep it, and computer drivers change tyres wh
   assert.ok(gripOf(4, 0, 0.85) > gripOf(1, 0, 0.85) + 0.1); assert.ok(gripOf(0, 0, 0) > gripOf(3, 0, 0)); assert.ok(gripOf(3, 0, 0.36) > gripOf(4, 0, 0.36));
   const race = { laps: 4, weather: 'shower' }, F = field(6, [], 'pro', race, 3), cars = F.map((f, i) => gridCar(T, i, f)); for (let k = 0; k < 60 * 700 && cars.some((c) => !c.fin); k++) stepRace(cars, [], race); assert.ok(cars.every((c) => c.fin && c.stops >= 1 && c.tyre === 3), JSON.stringify(cars.map((c) => [c.stops, c.tyre])));
 });
+test('deleting an account takes the player out of their room, with what they wrote', async () => {
+  const { R, go, g } = setup(), a = go('Ana'), b = go('Bo'); a.say({ t: 'join', token: a.p.token }); const code = a.ws.last('room').code; b.say({ t: 'join', token: b.p.token, code }); a.say({ t: 'say', x: 'hello' }); await g.remove(a.p.token); R.forget([a.p.id]);
+  assert.ok(a.ws.closed); const r = R.rooms.get(code); assert.deepEqual([...r.players.keys()], [b.p.id]); assert.equal(r.host, b.p.id); assert.equal(r.talk.length, 0); assert.equal(b.ws.last('room').players.length, 1);
+});

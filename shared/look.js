@@ -6,6 +6,7 @@ export const BEARD = ['None', 'Stubble', 'Moustache', 'Full'];
 export const HELMET = ['Band', 'Halves', 'Stripes', 'Flame', 'Plain'];
 export const PAINT = ['Blade', 'Split', 'Stripes', 'Fade'];
 export const FINISH = ['Gloss', 'Matte', 'Metallic'];
+export const OWN_HAIR = HAIR.length, OWN_HAIRC = HAIRC.length; // the style and colour measured in the player's photo
 const int = (v, n, d) => (Number.isInteger(v) && v >= 0 && v < n ? v : d);
 const col = (v, d) => int(v, 0x1000000, d);
 const cols = (a, d) => d.map((x, i) => col(Array.isArray(a) ? a[i] : null, x));
@@ -13,7 +14,7 @@ const cols = (a, d) => d.map((x, i) => col(Array.isArray(a) ? a[i] : null, x));
 export function codeOf(name) { const s = String(name).normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, ''); return (s + 'XXX').slice(0, 3); }
 export function cleanAvatar(a, name = '') {
   a = a && typeof a === 'object' ? a : {}; const code = String(a.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return { skin: int(a.skin, SKINS.length, 2), hair: int(a.hair, HAIR.length, 0), hairC: int(a.hairC, HAIRC.length, 0), beard: int(a.beard, BEARD.length, 0), helmet: int(a.helmet, HELMET.length, 0), helmetC: cols(a.helmetC, [0xffb21a, 0x1a1c22, 0xffffff]), suit: cols(a.suit, [0x5b2bd0, 0xff7a1a]), code: code.length === 3 ? code : codeOf(name) };
+  return { skin: int(a.skin, SKINS.length, 2), hair: int(a.hair, HAIR.length + 1, 0), hairC: int(a.hairC, HAIRC.length + 1, 0), beard: int(a.beard, BEARD.length, 0), helmet: int(a.helmet, HELMET.length, 0), helmetC: cols(a.helmetC, [0xffb21a, 0x1a1c22, 0xffffff]), suit: cols(a.suit, [0x5b2bd0, 0xff7a1a]), code: code.length === 3 ? code : codeOf(name) };
 }
 // null means "use one of the ten teams"
 export function cleanCar(c) {

@@ -3,7 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Take Pole</title>
+<title>Free F1-Style Game Online: Race in Your Browser | Take Pole</title>
+<meta name="description" content="Play a free F1-style racing game online. Six real circuits, 22-car races, rain, pit stops and friends by link. No download, works on phone and computer.">
+<link rel="canonical" href="{{site}}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Take Pole">
+<meta property="og:title" content="Free F1-Style Game Online: Race in Your Browser | Take Pole">
+<meta property="og:description" content="Play a free F1-style racing game online. Six real circuits, 22-car races, rain, pit stops and friends by link. No download, works on phone and computer.">
+<meta property="og:url" content="{{site}}/">
+<meta property="og:image" content="{{site}}/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Take Pole","url":"{{site}}/","image":"{{site}}/share.jpg","description":"Play a free F1-style racing game online. Six real circuits, 22-car races, rain, pit stops and friends by link. No download, works on phone and computer.","genre":"Racing game","gamePlatform":"Web browser","applicationCategory":"GameApplication","operatingSystem":"Any","playMode":["SinglePlayer","MultiPlayer"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":1,"maxValue":22},"inLanguage":"en","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","availability":"https://schema.org/InStock"}}</script>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
@@ -17,6 +29,7 @@
 <canvas id="view"></canvas>
 <div id="load"><b>TAKE POLE</b><span>Building the circuit…</span></div>
 <script src="boot.js"></script>
+<script type="module" src="count.js"></script>
 
 <main id="menu" hidden>
   <div id="keys" aria-label="Controls"><b>Controls</b><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>WASD</kbd> drive</span><span><kbd>Space</kbd> boost</span><span><kbd>C</kbd> camera</span><span><kbd>R</kbd> restart</span><span><kbd>P</kbd> pit stop</span><span><kbd>L</kbd> racing line</span><span><kbd>M</kbd> sound</span><span id="fKey"><kbd>F</kbd> full screen</span></div>
@@ -32,7 +45,7 @@
     <p id="invite" hidden></p>
     <form id="join"><div id="joinTabs"><button type="button" data-as="player">Create account</button><button type="button" data-as="login">Log in</button></div><label for="name">Driver name</label><input id="name" name="username" maxlength="16" autocomplete="username" spellcheck="false" required minlength="2"><div id="mailBox"><label for="mail">Email</label><input id="mail" name="email" type="email" autocomplete="email" maxlength="254" required><p class="note">For your account only. Other players never see it.</p></div><label for="pass">Password</label><input id="pass" name="password" type="password" minlength="8" maxlength="200" required><p id="joinErr" role="alert" hidden></p><div><button id="joinGo"></button></div></form>
     <p id="status"></p>
-    <p id="acct" hidden><button id="setpw" type="button"></button> <button id="setmail" type="button"></button> <button id="logout" type="button">Log out</button></p>
+    <p id="acct" hidden><button id="setpw" type="button"></button> <button id="setmail" type="button"></button> <button id="logout" type="button">Log out</button> <button id="delme" type="button">Delete account</button></p>
     <button id="friends" class="main">Race friends <small>by link or code</small></button>
     <form id="codeF" hidden><label for="codeIn">Got a race code from a friend?</label><div><input id="codeIn" placeholder="Code or link" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Join</button></div><p id="codeErr" role="alert" hidden></p></form>
     <button id="chal" class="main"></button>
@@ -49,7 +62,22 @@
     <ol id="rows"></ol>
   </section>
   </div>
-  <footer><a href="#" id="cred">Credits</a></footer>
+  <footer><a href="#" id="cred">Credits</a> <a href="/f1-reaction-test">Reaction test</a> <a href="/race-with-friends">Racing with friends</a> <a href="/circuits">Circuits</a> <a href="/racing-words">Racing words</a> <a href="#about">About the game</a></footer>
+  <section id="about">
+    <h2>A free F1-style game in your browser</h2>
+    <p>Take Pole is a free online racing game. Drive F1-style cars on six real circuit layouts: <a href="/circuits">Monza, Silverstone, Spa, Suzuka, Interlagos and Yas Marina</a>. Practise alone, race a full grid of 22 cars, or <a href="/race-with-friends">race your friends</a> with a link or a code. The fastest driver at Monza is World No. 1 until somebody beats them.</p>
+    <h3>Can you play F1 online?</h3>
+    <p>Yes. The official F1 games have to be bought and installed. Take Pole is not one of them, but it opens straight in the browser and gives you the same idea: qualifying laps, tyres, rain, pit stops and wheel-to-wheel racing.</p>
+    <h3>Is there a free F1 game?</h3>
+    <p>This one is free, all of it. There is nothing to download and nothing to buy. You need an account only to race friends and to keep your records.</p>
+    <h3>Is it a racing simulator?</h3>
+    <p>It is in between. Cars have real grip limits, tyre wear and slipstream, and there is a view from the driver's seat. Driving help steers and brakes with you while you learn, and you can switch it off.</p>
+    <h3>Does it work on a phone?</h3>
+    <p>Yes, on recent phones and tablets, with buttons on the screen. Hold it sideways for the best view.</p>
+    <h3>How do I get faster?</h3>
+    <p>Learn one circuit first, brake in a straight line, and use boost only on the straights. Then test your start with the <a href="/f1-reaction-test">reaction test</a> and read what <a href="/racing-words">pole position, slipstream and the tyre colours</a> mean.</p>
+    <p class="fine">Take Pole is independent and unofficial. It has no link to Formula 1, its teams, its drivers or the circuits. F1 and Formula 1 are trademarks of Formula One Licensing BV.</p>
+  </section>
 </main>
 
 <section id="setup" hidden aria-labelledby="setT">
@@ -69,12 +97,12 @@
     <div id="garForm"></div><p id="garMsg" role="status"></p><div class="btns"><button id="garSave" class="hot">Save</button><button id="garShut">Back</button></div></div>
 </section>
 <section id="face" hidden aria-labelledby="faceT">
-  <div class="card"><h2 id="faceT">Your face</h2>
-    <p>AI measures your face and shapes your driver's head to match. Look straight at the camera, in even light, without glasses.</p>
+  <div class="card"><h2 id="faceT">Your face and hair</h2>
+    <p>AI measures your face and your hair, and shapes your driver's head to match. Look straight at the camera, in even light, without glasses or a cap, with all of your hair in the picture.</p>
     <div class="row"><canvas id="facePic" width="300" height="400" aria-label="Your photo"></canvas><div><canvas id="faceOut" width="150" height="200" aria-label="The part that is used"></canvas>
     <div class="btns"><button id="faceFile" type="button">Choose a photo</button><button id="faceCam" type="button">Use the camera</button><input id="faceIn" type="file" accept="image/*" hidden></div></div></div>
     <p id="faceSay" role="status"></p><p id="faceErr" role="alert"></p>
-    <p class="fine">Use only your own face. Your photo is measured on this device. A small face picture and the head shape are saved with your driver, and people you race can see them. You can remove them at any time.</p>
+    <p class="fine">Use only your own face. Your photo is measured on this device. A small face picture, the head shape and the hairstyle are saved with your driver, and people you race can see them. You can remove them at any time.</p>
     <div class="btns"><button id="faceOk" type="button" class="hot" disabled>Use this face</button><button id="faceNo" type="button">Cancel</button></div></div>
 </section>
 <section id="lobby" hidden aria-labelledby="lobT">

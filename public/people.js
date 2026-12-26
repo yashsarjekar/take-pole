@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loft, helmetTex } from './car.js';
-import { SKINS, HAIRC } from '/shared/look.js';
+import { SKINS, HAIRC, OWN_HAIR, OWN_HAIRC } from '/shared/look.js';
 import { faceTexture, faceSrc } from './face.js';
 import { headFrom, faceMaterial } from './head.js';
 
@@ -19,14 +19,14 @@ const dark = (c, k) => C.set(c).multiplyScalar(k).getHex();
 const SKULL = [[0.125, -0.0, 0, 0.012, 0.012], [0.105, 0.0, 0, 0.055, 0.062], [0.06, 0, 0, 0.076, 0.09], [0, -0.002, 0, 0.079, 0.095, 2.3], [-0.055, -0.012, 0, 0.069, 0.08, 2.4], [-0.095, -0.03, 0, 0.05, 0.055, 2.4], [-0.118, -0.045, 0, 0.022, 0.03]];
 // photo: eyes, brows and mouth come from the player's picture instead. own: the head itself was modelled on them too, so only ears, neck and hair are needed
 function headGeo(a, photo = false, own = null) {
-  const skin = own ? own.skin : SKINS[a.skin], hair = HAIRC[a.hairC], p = [], add = (g, c) => p.push(paint(g, c));
+  const skin = own ? own.skin : SKINS[a.skin], hair = a.hairC === OWN_HAIRC ? own?.hair?.colour ?? HAIRC[0] : HAIRC[a.hairC], p = [], add = (g, c) => p.push(paint(g, c));
   if (!own) add(loft(SKULL, 28).rotateZ(Math.PI / 2), skin);
   add(own ? tube([[0.056, -0.2], [0.053, -0.13], [0.056, -0.075], [0.05, -0.01]], 24).translate(-0.024, 0, 0) : tube([[0.05, -0.2], [0.048, -0.12], [0.05, -0.06]]).translate(-0.02, 0, 0), dark(skin, 0.92));
   for (const s of [-1, 1]) { if (own) { const [x, y, z] = own.ears[s > 0 ? 1 : 0], put = (g) => g.rotateZ(0.12).rotateY(s * 0.32).translate(x, y, z + s * 0.004); add(put(ball(0.03, 0, 0, 0, 0.56, 1, 0.16)), dark(skin, 0.86)); add(put(new THREE.TorusGeometry(0.0225, 0.0042, 8, 22, 4.6).rotateZ(-1.1).scale(0.72, 1.28, 1).translate(0, 0, s * 0.004)), skin); add(put(ball(0.0085, 0.002, -0.026, s * 0.002, 0.9, 1, 0.5)), skin); } else add(ball(0.02, -0.005, -0.005, s * 0.082, 0.75, 1.25, 0.4), skin); if (photo) continue; add(ball(0.0145, 0.0862, 0.016, s * 0.031, 0.62, 0.86, 1.2, 16, 10), 0xf4f1ec); add(ball(0.0076, 0.0939, 0.016, s * 0.0305, 0.42, 1, 1, 14, 8), [0x4a2f1c, 0x2f5478, 0x3b5a36][(a.skin + a.hairC) % 3]); add(ball(0.0038, 0.0966, 0.0162, s * 0.0305, 0.4, 1, 1, 10, 6), 0x050505); add(new THREE.CapsuleGeometry(0.0038, 0.022, 3, 8).rotateX(Math.PI / 2 + s * 0.04).translate(0.0925, 0.0445, s * 0.033), dark(hair, 0.85)); add(ball(0.016, 0.0832, 0.0268, s * 0.031, 0.7, 0.42, 1.2, 14, 8), dark(skin, 0.94)); add(ball(0.0065, 0.098, -0.024, s * 0.0095, 1, 0.8, 0.8, 10, 6), dark(skin, 0.96)); }
   if (!photo) add(loft([[0.03, -0.09, 0, 0.0075, 0.007], [0, -0.099, 0, 0.0088, 0.013], [-0.018, -0.1045, 0, 0.0115, 0.0145], [-0.029, -0.096, 0, 0.011, 0.01]], 16).rotateZ(Math.PI / 2), skin);
   if (!photo) add(new THREE.TorusGeometry(0.03, 0.0036, 6, 14, 1.0).rotateZ(-Math.PI / 2 - 0.5).rotateY(-Math.PI / 2).scale(1, 1, 1).translate(0.0915, -0.026, 0), dark(skin, 0.55));
   const bare = p.length; // Hair follows the skull, a little outside it
-  const cap = (k, from, cut) => { const g = new THREE.SphereGeometry(1, 96, 30, 0, 6.2832, 0, cut); { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), f = Math.atan2(z, x), t = Math.min(1, Math.hypot(x, z) * 1.4), w = 1.025 + t * (0.02 * Math.sin(f * 16 + y * 5) + 0.014 * Math.sin(f * 29 - y * 9) + 0.02 * Math.sin(f * 5 + 1)), low = i >= q.count - 97 ? (own ? 0.4 : 1) * (0.05 * Math.sin(f * 13) + 0.04 * Math.sin(f * 23 + 1)) : 0; q.setXYZ(i, x * w, y * w + low, z * w); } g.computeVertexNormals(); } g.rotateZ(from).scale(0.1 * k, 0.128 * k, 0.084 * k).translate(-0.006, 0.004, 0); return g; }, h = a.hair;
+  const cap = (k, from, cut) => { const g = new THREE.SphereGeometry(1, 96, 30, 0, 6.2832, 0, cut); { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), f = Math.atan2(z, x), t = Math.min(1, Math.hypot(x, z) * 1.4), w = 1.025 + t * (0.02 * Math.sin(f * 16 + y * 5) + 0.014 * Math.sin(f * 29 - y * 9) + 0.02 * Math.sin(f * 5 + 1)), low = i >= q.count - 97 ? (own ? 0.4 : 1) * (0.05 * Math.sin(f * 13) + 0.04 * Math.sin(f * 23 + 1)) : 0; q.setXYZ(i, x * w, y * w + low, z * w); } g.computeVertexNormals(); } g.rotateZ(from).scale(0.1 * k, 0.128 * k, 0.084 * k).translate(-0.006, 0.004, 0); return g; }, h = a.hair !== OWN_HAIR ? a.hair : own?.hair ? 6 : 0; // their own hair is a mesh of its own, see hair.js
   if (h === 6) { if (!own) add(cap(1.0, 0.42, 1.45), dark(skin, 0.72)); } else add(cap(h === 2 ? 1.08 : 1.1, 0.46, h === 3 || h === 4 ? 1.75 : 1.6), hair);
   if (h === 1) add(ball(0.05, 0.034, 0.108, 0.014, 1.15, 0.46, 1.25), hair);
   if (h === 2) for (let i = 0; i < 46; i++) { const y = 1 - (i + 0.5) / 34, q = Math.sqrt(Math.max(0, 1 - y * y)), t = i * 2.4, x = Math.cos(t) * q; if (y < -0.2 || (x > 0.55 && y < 0.55)) continue; add(ball(0.024, x * 0.1 - 0.008, y * 0.125 + 0.01, Math.sin(t) * q * 0.086, 1, 1, 1, 8, 6), i % 3 ? hair : dark(hair, 1.25)); }
@@ -66,7 +66,7 @@ export function buildPerson(a, { helmet = false, badge = null, scale = 1, face =
     legs.push({ hp, kn, an, s });
   }
   const P = { group, root, hips, spine, neck, arms, legs, head, lid, wear(on) { lid.visible = on; head.visible = !on; }, dispose() { gone = true; group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
-  let gone = false; if (face) headFrom(faceSrc(face)).then((h) => { if (gone) return; if (!h) return flat(); head.geometry.dispose(); head.geometry = headGeo(a, true, h); const m = new THREE.Mesh(h.geo.clone(), faceMaterial(h.map, h.skin)); m.castShadow = m.receiveShadow = true; head.add(m); }).catch(() => {}); // no picture: the drawn face stays
+  let gone = false; if (face) headFrom(faceSrc(face)).then((h) => { if (gone) return; if (!h) return flat(); head.geometry.dispose(); head.geometry = headGeo(a, true, h); const m = new THREE.Mesh(h.geo.clone(), faceMaterial(h.map, h.skin)); m.castShadow = m.receiveShadow = true; head.add(m); if (h.hair && a.hair === OWN_HAIR) head.add(h.hair.mesh(a.hairC === OWN_HAIRC ? null : HAIRC[a.hairC])); }).catch(() => {}); // no picture: the drawn face stays
   const flat = () => faceTexture(face, SKINS[a.skin]).then((t) => { if (gone) return; head.geometry.dispose(); head.geometry = headGeo(a, true); const m = new THREE.Mesh(maskGeo(), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.62 })); m.receiveShadow = true; head.add(m); }).catch(() => {});
   P.wear(helmet); P.pose = (p, k = 1) => setPose(P, p, k); P.pose(POSES.stand); return P;
 }

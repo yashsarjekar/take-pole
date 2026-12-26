@@ -21,7 +21,7 @@ alter table players add column if not exists email text;
 create table if not exists faces (id text primary key, player text not null references players on delete cascade, at timestamptz not null, picture bytea not null);
 create table if not exists meta (key text primary key, value jsonb not null);`;
 // tickets and players.rematch are left from when a challenge cost $1. Nothing writes them now.
-export const blank = () => ({ players: {}, laps: {}, attempts: {}, faces: {}, reigns: [], challenges: 0, stats: {} });
+export const blank = () => ({ players: {}, laps: {}, attempts: {}, faces: {}, reigns: [], challenges: 0, stats: {}, daily: {} });
 const when = (ms) => (ms == null ? null : new Date(ms)), ms = (d) => (d == null ? null : d.getTime());
 
 export class PgStore {
@@ -48,7 +48,7 @@ export class PgStore {
     for (const r of await q('select * from faces')) db.faces[r.id] = { player: r.player, at: ms(r.at), data: r.picture.toString('base64') };
     for (const r of await q('select * from attempts')) db.attempts[r.id] = { player: r.player, at: ms(r.at), used: r.used };
     db.reigns = (await q('select * from reigns order by n')).map((r) => ({ player: r.player, lap: r.lap, ms: r.ms, from: ms(r.from_at), to: ms(r.to_at) }));
-    this.stored = new Set(Object.keys(db.players)); db.challenges = (await q("select value from meta where key = 'challenges'"))[0]?.value ?? 0; db.stats = (await q("select value from meta where key = 'stats'"))[0]?.value ?? {}; return db;
+    this.stored = new Set(Object.keys(db.players)); db.challenges = (await q("select value from meta where key = 'challenges'"))[0]?.value ?? 0; db.stats = (await q("select value from meta where key = 'stats'"))[0]?.value ?? {}; db.daily = (await q("select value from meta where key = 'daily'"))[0]?.value ?? {}; return db;
   }
   // Players the game knows but the database no longer has. Skips a turn if anything is being saved, so a new player is never mistaken for a deleted one.
   async missing(db) {
@@ -62,7 +62,8 @@ export class PgStore {
     let who = null; const jobs = [], add = (o, text, values) => jobs.push([o, text, values, who]), order = { players: 0, laps: 1, reigns: 2, attempts: 2, faces: 2 };
     for (const [kind, id] of this.dirty.values()) {
       who = null; // whose change this is, see write
-      if (kind === 'stats') { add(5, "insert into meta (key,value) values ('stats',$1) on conflict (key) do update set value=$1", [JSON.stringify(db.stats)]); continue; }
+      if (kind === 'stats' || kind === 'daily') { add(5, 'insert into meta (key,value) values ($1,$2) on conflict (key) do update set value=$2', [kind, JSON.stringify(db[kind])]); continue; }
+      if (kind === 'gone') { for (const t of ['reigns', 'attempts', 'tickets']) add(1.6, `delete from ${t} where player=$1`, [id]); add(1.7, 'delete from players where id=$1', [id]); continue; } // log-ins, laps, records and faces go with the player
       if (kind === 'reigns' && id === 'all') { add(1.5, 'delete from reigns', []); db.reigns.forEach((r, i) => { who = r.player; add(2, 'insert into reigns (n,player,lap,ms,from_at,to_at) values ($1,$2,$3,$4,$5,$6) on conflict (n) do update set to_at=$6', [i, r.player, r.lap, r.ms, when(r.from), when(r.to)]); }); continue; }
       const o = order[kind], r = db[kind][id]; if (!r && kind === 'players') continue; // deleted a moment ago
       who = kind === 'players' ? id : r?.player ?? null;

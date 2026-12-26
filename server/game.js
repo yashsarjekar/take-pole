@@ -29,7 +29,7 @@ export class Game {
   constructor({ file = null, store = null, db = null, house, now = Date.now } = {}) {
     this.file = file; this.store = store; this.now = now;
     this.db = db || (file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : blank());
-    this.db.faces ??= {}; this.db.stats ??= {}; this.house = house; this.#settle();
+    this.db.faces ??= {}; this.db.stats ??= {}; this.db.daily ??= {}; this.house = house; this.#settle();
   }
   // There is always a No. 1. If players or laps were deleted from the database, the last one left holds it, or else the house driver
   #settle() {
@@ -48,6 +48,11 @@ export class Game {
     const gone = new Set(ids); for (const k of gone) delete this.db.players[k];
     for (const kind of ['laps', 'attempts', 'faces']) for (const [k, r] of Object.entries(this.db[kind])) if (gone.has(r.player)) delete this.db[kind][k];
     this.#settle();
+  }
+  // A player deletes their own account, for good. Someone who has a password must give it, so a borrowed phone is not enough.
+  async remove(token, pw) {
+    let p = this.auth(token); if (p.lock && !(await opens(pw, p.lock))) throw new GameError('Your password is not right', 403);
+    p = this.auth(token); this.#touch('gone', p.id); this.forget([p.id]); this.bump('left'); return { id: p.id };
   }
   // Say what changed, then save
   #touch(kind, ...ids) { for (const k of ids) this.store?.touch(kind, k); }
@@ -72,7 +77,7 @@ export class Game {
     if (taken) throw new GameError('That name is taken', 409);
     const token = id(24), pid = id(8);
     this.db.players[pid] = { id: pid, name, sessions: [hash(token)], at: this.now(), ...(lock && { lock }), ...(email && { email }) };
-    this.save(this.db.players[pid]);
+    this.save(this.db.players[pid]); this.bump('joined');
     return { token, id: pid, name };
   }
   auth(token) {
@@ -99,6 +104,11 @@ export class Game {
     const at = Date.parse(day + 'T00:00:00Z'), age = (this.now() - at) / 864e5; if (!['start', 'lap', 'back', 'invite'].includes(what) || !/^\d{4}-\d\d-\d\d$/.test(day) || !(age > -1 && age < 60)) throw new GameError('Nothing to count');
     const d = (this.db.stats[day] ??= { start: 0, lap: 0, back: 0, invite: 0 }); d[what]++; this.#touch('stats', 'all'); this.save(); return {};
   }
+  // Visits and games per day (UTC), for the owner only: totals, never who. `npm run stats` shows them.
+  bump(...what) { const d = (this.db.daily[new Date(this.now()).toISOString().slice(0, 10)] ??= {}); for (const k of what) d[k] = (d[k] || 0) + 1; this.#touch('daily', 'all'); this.save(); return {}; }
+  // What a browser may report itself. opened: first page in this tab. today: first time today. fresh: first time ever
+  visit(page, { opened, today, fresh }) { return this.bump('page:' + page, ...(opened === true ? ['visits'] : []), ...(today === true ? ['people'] : []), ...(fresh === true ? ['fresh'] : [])); }
+  played(what) { if (!['practice', 'grid', 'challenge', 'reaction'].includes(what)) throw new GameError('Nothing to count'); return this.bump(what); }
   raceDone(rows) { const seen = []; for (const r of rows) { const p = this.db.players[r.id]; if (!p) continue; seen.push(p); p.races = (p.races || 0) + 1; if (r.won) p.wins = (p.wins || 0) + 1; if (r.podium) p.podiums = (p.podiums || 0) + 1; } this.save(...seen); }
   // Your driver and your car
   look(token, { avatar, car }) { const p = this.auth(token); if (avatar !== undefined) p.avatar = cleanAvatar(avatar, p.name); if (car !== undefined) p.car = cleanCar(car); this.save(p); return this.me(token); }

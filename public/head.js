@@ -2,6 +2,7 @@
 // they become the front of the head, the photo becomes its skin, and the rest of the skull is grown around it.
 import * as THREE from 'three';
 import { POINTS, TRIS } from './facemesh.js';
+import { measureHair, readHair, growHair, hairMesh } from './hair.js';
 const N = 468, W = 360, H = 480, MAGIC = 'TP3D', TAIL = 4 + N * 10, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }), REF = Float64Array.from(POINTS, (v) => v / 1000);
 // The edge of the face, as a loop of points, and how many steps each point is from it
@@ -32,19 +33,21 @@ export async function measure(photo) {
   const at = (i) => [m[i].x * PW, m[i].y * PH], [ex, ey] = at(33), [fx, fy] = at(263), tall = Math.hypot(at(10)[0] - at(152)[0], at(10)[1] - at(152)[1]); if (tall < 90) throw new Error('Your face is too small in this photo. Use a closer one.');
   const { points, turned } = align(p), yaw = Math.abs(Math.hypot(at(1)[0] - at(234)[0], at(1)[1] - at(234)[1]) / Math.hypot(at(1)[0] - at(454)[0], at(1)[1] - at(454)[1])); if (yaw > 3 || yaw < 1 / 3) throw new Error('Your head is turned too far. Look straight at the camera.');
   // An upright portrait around the face; the points remember where they fall on it
-  const roll = Math.atan2(fy - ey, fx - ex), k = (H * 0.6) / tall, cx = (at(10)[0] + at(152)[0]) / 2, cy = (at(10)[1] + at(152)[1]) / 2, c = canvas(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#8a8d92'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high'; g.translate(W / 2, H * 0.54); g.rotate(-roll); g.scale(k, k); g.drawImage(photo, -cx, -cy); g.setTransform(1, 0, 0, 1, 0, 0);
+  const roll = Math.atan2(fy - ey, fx - ex), k = (H * 0.6) / tall, cx = (at(10)[0] + at(152)[0]) / 2, cy = (at(10)[1] + at(152)[1]) / 2, c = canvas(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#8a8d92'; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high'; const place = (g, x = 0, y = 0) => { g.translate(x + W / 2, y + H * 0.54); g.rotate(-roll); g.scale(k, k); g.drawImage(photo, -cx, -cy); g.setTransform(1, 0, 0, 1, 0, 0); }; place(g);
   const uv = new Float64Array(N * 2), co = Math.cos(-roll) * k, si = Math.sin(-roll) * k; for (let i = 0; i < N; i++) { const [x, y] = at(i), dx = x - cx, dy = y - cy; uv[i * 2] = (W / 2 + dx * co - dy * si) / W; uv[i * 2 + 1] = (H * 0.54 + dx * si + dy * co) / H; }
   const d = g.getImageData(0, 0, W, H).data, skin = average(d, W, H, [50, 280].map((i) => [uv[i * 2], uv[i * 2 + 1], 5])), far = (a, b) => Math.hypot(...a.map((v, k) => v - b[k])), wall = average(d, W, H, [[0.06, 0.06, 8], [0.94, 0.06, 8]]);
   // Hair colour: go up from the forehead until it stops looking like skin. If that is already the wall behind, there is no hair to copy
   let hair = null; for (let v = uv[21]; v > 0.03 && !hair; v -= 0.008) { const q = average(d, W, H, [-0.04, 0, 0.04].map((o) => [uv[20] + o, v, 3])); if (far(q, skin) > 75) { const h = average(d, W, H, [-0.04, 0, 0.04].map((o) => [uv[20] + o, v - 0.03, 4])); if (far(h, wall) < 40) break; hair = h; } }
+  // The hairstyle itself. Without it the driver simply keeps one of the ready-made styles
+  let style = null, tried = true; try { const cr = Math.cos(roll) / k, sr = Math.sin(roll) / k; style = await measureHair(place, (u, v) => { const x = u * W - W / 2, y = (v - 0.54) * H, X = cx + x * cr - y * sr, Y = cy + x * sr + y * cr; return X >= 0 && Y >= 0 && X < PW && Y < PH; }); } catch (e) { console.error(e); tried = false; } if (style) hair = style.colour; else if (tried) hair = null;
   const tail = new DataView(new ArrayBuffer(TAIL)); [...MAGIC].forEach((ch, i) => tail.setUint8(i, ch.charCodeAt(0))); points.forEach((v, i) => tail.setInt16(4 + i * 2, clamp(Math.round(v * 1000), -32767, 32767), true)); uv.forEach((v, i) => tail.setUint16(4 + N * 6 + i * 2, clamp(Math.round(v * 65535), 0, 65535), true));
   let q = 0.88, jpg; do { jpg = atob(c.toDataURL('image/jpeg', q).split(',')[1]); q -= 0.08; } while (jpg.length > 58000 && q > 0.3);
-  return { data: 'data:image/jpeg;base64,' + btoa(jpg + String.fromCharCode(...new Uint8Array(tail.buffer))), portrait: c, spots: m, skin, hair, turned };
+  return { data: 'data:image/jpeg;base64,' + btoa(jpg + String.fromCharCode(...(style?.bytes || [])) + String.fromCharCode(...new Uint8Array(tail.buffer))), portrait: c, spots: m, skin, hair, style: !!style, turned };
 }
 
 // ---------- picture + points → head ----------
 const S = 0.0105, MID = [-0.006, 0.004]; // centimetres to metres, and the old skull's centre
-export function readShape(bytes) { const o = bytes.length - TAIL; if (o < 100 || String.fromCharCode(...bytes.subarray(o, o + 4)) !== MAGIC) return null; const v = new DataView(bytes.buffer, bytes.byteOffset + o, TAIL), p = new Float64Array(N * 3), uv = new Float32Array(N * 2); for (let i = 0; i < p.length; i++) p[i] = clamp(v.getInt16(4 + i * 2, true) / 1000, -14, 14) * 0.9 + REF[i] * 0.1; for (let i = 0; i < uv.length; i++) uv[i] = v.getUint16(4 + N * 6 + i * 2, true) / 65535; return { p, uv }; }
+export function readShape(bytes) { const o = bytes.length - TAIL; if (o < 100 || String.fromCharCode(...bytes.subarray(o, o + 4)) !== MAGIC) return null; const v = new DataView(bytes.buffer, bytes.byteOffset + o, TAIL), p = new Float64Array(N * 3), uv = new Float32Array(N * 2); for (let i = 0; i < p.length; i++) p[i] = clamp(v.getInt16(4 + i * 2, true) / 1000, -14, 14) * 0.9 + REF[i] * 0.1; for (let i = 0; i < uv.length; i++) uv[i] = v.getUint16(4 + N * 6 + i * 2, true) / 65535; return { p, uv, hair: readHair(bytes, o) }; }
 export function growHead({ p, uv }, wrong = () => false) {
   const at = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]], eyes = (at(33)[1] + at(263)[1]) / 2, eyeZ = (at(33)[2] + at(263)[2]) / 2, half = clamp((at(454)[0] - at(234)[0]) / 2, 5.5, 9.5), brow = at(151)[2];
   const C = [(at(454)[0] + at(234)[0]) / 2, eyes + 2.3, brow - 9.6], a = half * 1.04, up = Math.max(8.6, (at(10)[1] - C[1]) * 1.45), down = 7.4, back = 9.9, K = 16, pos = [...p], tuv = [...uv], blend = Array.from(DEPTH, (d, i) => (d < 5 && wrong(i) ? 0 : [0, 0.55, 0.92, 1][Math.min(3, d)])), idx = [...TRIS], n = RIM.length;
@@ -55,7 +58,8 @@ export function growHead({ p, uv }, wrong = () => false) {
   // How far the forehead stands out from the plain skull shape: hair has to clear it
   let bulge = 1; for (let i = 0; i < N; i++) if (DEPTH[i] < 3 && p[i * 3 + 1] > eyes + 3.4) bulge = Math.max(bulge, Math.hypot((p[i * 3] - C[0]) / a, (p[i * 3 + 1] - C[1]) / up, (p[i * 3 + 2] - C[2]) / back)); bulge = Math.min(1.14, bulge);
   const ear = (i) => [x(at(i)[2] - 1.5), y((at(i)[1] + eyes) / 2 - 0.4), -at(i)[0] * S];
-  return { geo: g, ears: [ear(454), ear(234)], cap: { at: [x(C[2]), y(C[1]), -C[0] * S], r: [back * S * bulge, up * S, a * S * bulge], old: [MID[0], MID[1], 0], oldR: [0.1, 0.128, 0.084] } };
+  const frame = { C, a, up, down, back, eyes }, put = (q, i, o) => { o[i] = x(q[i + 2]); o[i + 1] = y(q[i + 1]); o[i + 2] = -q[i] * S; };
+  return { frame, put, geo: g, ears: [ear(454), ear(234)], cap: { at: [x(C[2]), y(C[1]), -C[0] * S], r: [back * S * bulge, up * S, a * S * bulge], old: [MID[0], MID[1], 0], oldR: [0.1, 0.128, 0.084] } };
 }
 const ready = new Map();
 // Everything needed to put this face on a driver; null for the older flat pictures
@@ -66,7 +70,7 @@ export function headFrom(src) {
     const img = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), c = canvas(img.width, img.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); img.close(); const { uv } = shape, px = g.getImageData(0, 0, c.width, c.height).data, look = (l, r) => average(px, c.width, c.height, l.map((i) => [uv[i * 2], uv[i * 2 + 1], r])), skin = look([50, 280, 151], 5), [sr, sg, sb] = skin, sum = sr + sg + sb + 1;
     // Near the edge the photo may show the wall, an ear or a collar instead of skin. Skin in shade keeps its hue, so compare hue rather than brightness
     const wrong = (i) => { const q = look([i], 4), n = q[0] + q[1] + q[2] + 1; return n > 90 && Math.hypot(q[0] / n - sr / sum, q[1] / n - sg / sum) > 0.05; };
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return { ...growHead(shape, wrong), map, skin: (Math.round(sr) << 16) | (Math.round(sg) << 8) | Math.round(sb) };
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const head = growHead(shape, wrong), style = shape.hair && growHair(shape.hair, shape, head.frame); return { ...head, map, hair: style && { colour: shape.hair.tones[1].reduce((t, v) => t * 256 + v, 0), mesh: (tint) => hairMesh(style, head.put, map, tint) }, skin: (Math.round(sr) << 16) | (Math.round(sg) << 8) | Math.round(sb) };
   })(); ready.set(src, job); job.catch(() => ready.delete(src)); return job;
 }
 // The photo in the middle of the face, melting into plain skin towards the edge

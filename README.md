@@ -5,7 +5,8 @@ A browser racing game on real circuit layouts (Monza, Silverstone, Spa, Suzuka, 
     npm install
     npm start        # http://localhost:4180
     npm run lan      # same, but people on your Wi-Fi can join
-    npm run stats    # how the player test is going
+    npm run stats    # visits, games, and how the player test is going
+    npm run stats:live   # the same for the game on the web (needs the Railway login)
     npm test
 
 Needs PostgreSQL running, with an empty database called `takepole` (`createdb takepole`). Another address: `DATABASE_URL=postgresql://...`. `DB=some-file.json` uses a plain file instead, for quick tests. The first start copies an existing `data/db.json` into Postgres once and leaves the file alone.
@@ -16,11 +17,15 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 3. Challenge the No. 1 ghost as often as you like, free. The prize is the title, never cash.
 4. A strictly faster clean lap takes the spot. Ties stay with the holder.
 
+## Counting visits and games
+`npm run stats` also shows, for each day, visits, different browsers, new ones, practice sessions, grid races, friend races, No. 1 runs, reaction tests, accounts made and deleted, and which pages people open. A visit is one browser tab. `public/count.js` reports them and `server/game.js` keeps totals only (`meta.daily` in Postgres). Nothing shows them on the site. Counting started with this version, so earlier visits are not in it.
+
 ## Counting the player test
 `npm run stats` shows, for each starting day, how many new players came, finished a lap, came back the next day, and had a friend join their race. The browser remembers what it has reported (`localStorage.seen`); the server keeps only totals, never who. One person on two devices counts twice.
 
 ## Accounts and racing friends
 - Accounts are a driver name and a password (stored only as a scrypt hash). New accounts also give an email. It is private, only its shape is checked, and nothing is sent yet: confirming addresses and resetting passwords need a mail service.
+- "Delete account" on the menu asks for the password and then removes the player, log-ins, email, laps, records, face picture and time as No. 1 for good. No. 1 goes back to the last holder who is left.
 - "Race friends" makes a room with a 6-character code: `/#race=CODE`. The host picks circuit, laps, weather and grid size; computer drivers fill the empty places. The race starts when everyone is ready. Up to 6 people, 22 cars.
 - `server/rooms.js` runs the race 60 times a second and decides everything. `public/net.js` runs the same physics ahead of it, so your own car reacts at once, and corrects itself when the server disagrees.
 - Races are held in memory: restarting the server ends them. Accounts, looks, laps, records and wins are kept in Postgres (`server/store.js`). Only one server may use a database at a time. Players deleted with a database app disappear from the game within about 5 seconds; anything else changed by hand needs a restart.
@@ -39,6 +44,7 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 ## Driver and car
 - `public/garage.js` is the editor, `public/people.js` builds the people, `public/fleet.js` makes light copies of the cars for the full grid.
 - Face from a photo: `public/head.js` runs Google's MediaPipe Face Landmarker in the player's browser. It finds the face, turns it straight, uses 468 of the points as the front of a 3D head and grows the skull, ears, neck and hair around it. The full photo is never uploaded. A 360 x 480 face picture with the points added to the end is saved; `server/face.js` checks both and cuts out hidden details. Removing it deletes it. Faces saved before this still show as flat pictures.
+- Hair from the same photo: `public/hair.js` runs MediaPipe Hair Segmenter (`public/ai/hair_segmenter.tflite`, 0.8 MB), also in the browser. It keeps a small outline, three colours and how curly the hair looks, and grows a 3D hairstyle from that. The front follows the photo; the sides and back are a guess, because no photo shows them. "Like my photo" in the editor uses it.
 - The MediaPipe library tries to report its use to Google. The `connect-src 'self'` rule in `server/server.js` blocks that; keep it.
 - The model (`public/ai/face_landmarker.task`, 3.8 MB) and the 14 MB engine load only when someone adds a photo. `tools/face-mesh.mjs` makes `public/facemesh.js`.
 
@@ -63,8 +69,13 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 - `train/`: a neural driver learns by evolution strategies, is distilled into a much smaller network, then quantised to int8 (`npm run train`, then `node train/compress.js`). Results: `models/report.json`.
 - `tools/`: import the track and its surroundings from open data.
 
+## Pages for search engines
+- `/`, `/f1-reaction-test`, `/race-with-friends`, `/circuits` and `/racing-words`. The words of the last four are in `tools/pages.mjs`; run `node tools/pages.mjs` after changing them. The home page text is in `public/index.html` (`#about`).
+- `server/server.js` makes `/sitemap.xml` and `/robots.txt`, and writes the site's address into every page. On Railway that is the first domain of the service (`RAILWAY_PUBLIC_DOMAIN`, now takepole.tech); `SITE=https://...` overrides it.
+- The game is not an official Formula 1 product. Keep "F1-style" and "unofficial" on the pages, and keep F1 out of the domain name.
+
 ## Putting it online (Railway)
-- Live at https://take-pole-production.up.railway.app (game and Postgres, both in Singapore). Every push to `main` on GitHub deploys by itself and ends races that are on.
+- Live at https://takepole.tech (also https://take-pole-production.up.railway.app; game and Postgres, both in Singapore). Every push to `main` on GitHub deploys by itself and ends races that are on.
 - The `Dockerfile` builds it. It sets `HOSTED=1`: listen to the outside, trust the proxy's `X-Real-IP` and `X-Forwarded-Host`, and wait for the old version to let go of the database during an update. Never set it on a server without such a proxy.
 - Needs a Postgres service, and `DATABASE_URL=${{Postgres.DATABASE_URL}}` on the game's service. Health check path: `/health`.
 - Exactly one copy (replica), never put to sleep: races live in memory. An update ends races that are on.
@@ -72,7 +83,7 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 - One 22-car race used about 4% of one M1 core. A first visit downloads about 3.4 MB, plus about 8 MB the first time somebody adds a photo.
 
 ## Before going public
-- Add a privacy notice, a "delete my account" button and database backups.
+- Add a privacy notice and database backups.
 - Face pictures are personal data: add a way to report one, a privacy notice, and an age rule.
 - Input replay stops fake times, not bots: a program could still drive a legal lap. Review suspicious No. 1 laps.
 - Get legal advice on names, and trademarks.

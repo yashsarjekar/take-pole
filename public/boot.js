@@ -3,12 +3,14 @@ try { window.TP_TRACK = new URLSearchParams(location.search).get('track') || loc
 // Runs before the game: if it cannot start, say why and what to do instead of loading forever.
 (function () {
   var shown = false;
+  function aboutIn(box) { var move = function () { var about = document.getElementById('about'); if (about) box.appendChild(about); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', move); else move(); } // what the game is, and pages that work without 3D
   function stop(title, lines) {
     var box = document.getElementById('load'); if (shown || !box) return; shown = true;
     box.className = 'stopped'; box.textContent = ''; box.setAttribute('role', 'alert');
     var h = document.createElement('b'); h.textContent = title; box.appendChild(h);
     lines.forEach(function (t) { var p = document.createElement('span'); p.textContent = t; box.appendChild(p); });
     var b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = function () { location.reload(); }; box.appendChild(b);
+    aboutIn(box);
   }
   // ---- Is the graphics card really being used? ----
   // A web page is not allowed to switch this setting on by itself, so we work out which browser this is and show the exact steps.
@@ -36,7 +38,7 @@ try { window.TP_TRACK = new URLSearchParams(location.search).get('track') || loc
     if (how.url) { b = add('button', 'Copy address', row); b.className = 'hot'; b.onclick = function () { var me = this, ok = function () { me.textContent = 'Copied. Paste it in a new tab'; }, old = function () { var i = add('textarea', how.url, card); i.select(); try { document.execCommand('copy'); ok(); } catch (e) { me.textContent = how.url; } i.remove(); }; if (navigator.clipboard && isSecureContext) navigator.clipboard.writeText(how.url).then(ok, old); else old(); }; }
     b = add('button', 'Check again', row); b.onclick = function () { location.reload(); };
     if (!none) { b = add('button', 'Play anyway', row); b.onclick = function () { try { sessionStorage.slowOk = '1'; } catch (e) { /* private window */ } box.remove(); }; }
-    document.body.appendChild(box); if (none) document.getElementById('load').remove();
+    document.body.appendChild(box); if (none) { document.getElementById('load').remove(); aboutIn(box); }
   }
   window.TP_GPU = function () { // 'none', 'software' or 'ok', with the name the browser gives the graphics card
     var gl = null, name = '', strict = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) { /* treated as none */ }

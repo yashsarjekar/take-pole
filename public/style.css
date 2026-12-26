@@ -164,3 +164,9 @@ h1 { font-size: clamp(2.6rem, 5vw, 4.4rem); }
 /* Joining by code */
 #codeF { margin-top: .7rem; } #codeF label { display: block; margin-bottom: .35rem; color: var(--dim); } #codeF[hidden] { display: none; } #codeF div { display: flex; gap: .5rem; } #codeF input { flex: 1; min-width: 0; font-size: 1rem; } #codeF button { background: rgba(245,241,232,.12); border: 1px solid var(--line); border-radius: 4px; padding: .5rem 1.1rem; font-weight: 600; } #codeErr { margin: .4rem 0 0; color: var(--gold); line-height: 1.4; }
 #lobCode { margin: .55rem 0 0; color: var(--dim); } #lobCode b { color: var(--gold); font-size: 1.25rem; letter-spacing: .14em; -webkit-user-select: text; user-select: text; }
+
+/* What the game is, below the menu */
+#about { grid-column: 1 / 4; max-width: 74ch; margin-top: 1rem; padding: 1.2rem 1.4rem; background: var(--panel); border-radius: 6px; -webkit-user-select: text; user-select: text; } #about h2 { margin: 0; font: italic 900 1.7rem/1.1 Arial, sans-serif; letter-spacing: -.03em; } #about h3 { margin: 1.2rem 0 .2rem; font-size: 1.05rem; } #about p { margin: .3rem 0; color: var(--dim); line-height: 1.55; } #about a { color: var(--gold); }
+#load.stopped { overflow: auto; align-content: safe center; } #load #about, #gpu #about { width: 100%; max-width: 520px; margin: 1rem auto; text-align: left; }
+@media (max-width: 900px) { #about { grid-column: 1; } }
+@media (min-width: 901px) { #menu { grid-template-rows: none; grid-auto-rows: max-content; } #act { min-height: calc(100vh - 24rem); } }

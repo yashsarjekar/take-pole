@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { played } from './count.js';
 import { Picture, makeParticles } from './fx.js';
 import { TRACK as T, PIT } from '/shared/track.js';
 import { CIRCUITS } from '/shared/circuits.js';
@@ -273,11 +274,11 @@ async function after(title, body) {
   const a = await ask(title, body, [...(more ? [['again', c ? 'Try again' : 'Go again', true]] : []), ['menu', 'Menu', !more]]);
   a === 'again' ? startRun(c) : menu();
 }
-$('go').onclick = async () => { await teach(); startRun(false); };
+$('go').onclick = async () => { await teach(); played('practice'); startRun(false); };
 $('quit').onclick = leave;
 $('chal').onclick = async () => {
   const a = await ask('Challenge No. 1', [['p', `Beat ${fmt(state.king.ms)} and you replace ${state.king.name}.`], ['ul', ['It is free. Try as often as you like.', 'Only a clean lap counts, and it must be faster: a tie stays with the holder.', 'You win the No. 1 spot. There is no cash prize.']]], [['go', 'Start the run', true], ['no', 'Not now']]);
-  if (a === 'go') startRun(true);
+  if (a === 'go') { played('challenge'); startRun(true); }
 };
 let joinAs = localStorage.known ? 'login' : 'player'; // somebody who has had an account here sees Log in first
 function joinLook() {
@@ -294,6 +295,13 @@ $('join').onsubmit = async (e) => {
   } catch (x) { err.textContent = x.message; err.hidden = false; } finally { bs.forEach((b) => (b.disabled = false)); }
 };
 $('logout').onclick = async () => { try { await api('logout', {}); delete localStorage.token; for (const k of Object.keys(localStorage)) if (/^best(Ms|Lap)/.test(k)) delete localStorage[k]; await refresh(); } catch (e) { fail(e); } };
+$('delme').onclick = async () => {
+  const got = {}, p = ask('Delete your account?', [['p', `This deletes ${me.name} for good. It cannot be undone.`], ['ul', ['Your log-in and email', 'Your lap times and records' + (me.king ? ', and your place as No. 1' : ''), 'Your driver, your car and your face picture']]], [['ok', 'Delete for good', true], ['no', 'Keep my account']]);
+  const l = document.createElement('label'), i = Object.assign(document.createElement('input'), me.locked ? { type: 'password', autocomplete: 'current-password', maxLength: 200 } : { type: 'text', autocomplete: 'off', maxLength: 16 }), yes = $('dlg').querySelector('.hot'); yes.disabled = true;
+  i.oninput = () => { got.v = i.value; yes.disabled = me.locked ? !i.value : i.value.trim() !== me.name; }; i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); yes.click(); } }; l.append(me.locked ? 'Your password' : `Type ${me.name} to confirm`, i); $('dlg').querySelector('.body').append(l);
+  if ((await p) !== 'ok') return;
+  try { await api('remove', { password: got.v }); for (const k of Object.keys(localStorage)) if (/^(best(Ms|Lap)|token$|known$|look$)/.test(k)) delete localStorage[k]; joinAs = 'player'; joinLook(); await refresh(); ask('Account deleted', [['p', 'Your account and everything in it are gone. You can still practise and race the grid without one.']], [['ok', 'OK', true]]); } catch (e) { fail(e); }
+};
 $('setmail').onclick = async () => {
   const got = {}, p = ask(me.email ? 'Change email' : 'Add email', [['p', (me.email ? `Now: ${me.email}. ` : '') + 'For your account only. Other players never see it.']], [['ok', 'Save', true], ['no', 'Cancel']]);
   for (const [k, t, type, ac] of [['email', 'Email', 'email', 'email'], ...(me.locked ? [['password', 'Your password', 'password', 'current-password']] : [])]) { const l = document.createElement('label'), i = Object.assign(document.createElement('input'), { type, autocomplete: ac, maxLength: 254 }); i.oninput = () => (got[k] = i.value); i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('dlg').querySelector('.hot').click(); } }; l.append(t, i); $('dlg').querySelector('.body').append(l); }
@@ -384,7 +392,7 @@ function openSetup() {
 function soloRace(tv) {
   const o = settings(), rules = { laps: o.laps, weather: o.weather }, you = mine(), seed = 1 + Math.floor(Math.random() * 1e6), grid = field(tv ? o.size : o.size - 1, tv ? [] : [you], o.pace, rules, seed); let slot = -1;
   if (!tv) { slot = Math.floor(o.size * 0.55); grid.splice(slot, 0, { ...you, code: you.avatar.code, box: you.team * 2, tyre: o.tyre, pace: 0 }); }
-  audio.start(); startRace({ grid, slot, laps: o.laps, weather: o.weather, in: 5200 });
+  if (!tv) played('grid'); audio.start(); startRace({ grid, slot, laps: o.laps, weather: o.weather, in: 5200 });
 }
 $('gridBtn').onclick = async () => { await teach(); openSetup(); }; $('setGo').onclick = () => soloRace(false); $('setWatch').onclick = () => soloRace(true); $('setOut').onclick = menu;
 let want = false, next = 1;
