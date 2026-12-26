@@ -1,7 +1,8 @@
 # How a web host (Railway) builds and runs the game
 FROM node:22-slim
 WORKDIR /app
-ENV NODE_ENV=production HOSTED=1
+# SITE: the one address search engines and log-ins should use; its www. twin is sent there
+ENV NODE_ENV=production HOSTED=1 SITE=https://takepole.tech
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY server ./server

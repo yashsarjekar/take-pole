@@ -102,6 +102,7 @@ const server = http.createServer(async (req, res) => {
       throw new GameError('Not found', 404);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new GameError('Not allowed', 405);
+    if (HOSTED && req.headers['x-forwarded-host'] === 'www.' + new URL(SITE).host) { res.writeHead(301, { location: SITE + p + url.search }); return res.end(); }
     if (Object.hasOwn(TEXTS, p)) { const [type, text] = TEXTS[p]; res.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=3600', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : text); }
     if (p.length > 1 && p.endsWith('/') && Object.hasOwn(PAGES, p.slice(0, -1))) { res.writeHead(301, { location: p.slice(0, -1) + url.search }); return res.end(); }
     const [pre, dir] = Object.hasOwn(PAGES, p) ? ['/', 'public'] : MOUNTS.find(([m]) => p.startsWith(m));

@@ -71,7 +71,7 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 
 ## Pages for search engines
 - `/`, `/f1-reaction-test`, `/race-with-friends`, `/circuits` and `/racing-words`. The words of the last four are in `tools/pages.mjs`; run `node tools/pages.mjs` after changing them. The home page text is in `public/index.html` (`#about`).
-- `server/server.js` makes `/sitemap.xml` and `/robots.txt`, and writes the site's address into every page. On Railway that is the first domain of the service (`RAILWAY_PUBLIC_DOMAIN`, now takepole.tech); `SITE=https://...` overrides it.
+- `server/server.js` makes `/sitemap.xml` and `/robots.txt`, and writes the site's address into every page. The address is `SITE` in the `Dockerfile`; visitors of its www. twin are sent there.
 - The game is not an official Formula 1 product. Keep "F1-style" and "unofficial" on the pages, and keep F1 out of the domain name.
 
 ## Putting it online (Railway)
