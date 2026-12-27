@@ -33,7 +33,7 @@ function melt(root) { // → { body, solid, helmet, wheels: [{ geo, at, front }]
 }
 export function makeFleet(renderer, scene, model) {
   const T0 = { ...TEAMS[0], num: '' }, nearCar = buildCar({ team: T0, detail: 0.1 }); copyShade(model, nearCar.group); const N = melt(nearCar.group);
-  const farCar = buildCar({ team: T0, detail: 0.1, coarse: true }); scene.add(farCar.group); bakeShade(renderer, farCar.group, { views: 20 }); scene.remove(farCar.group); const F = melt(farCar.group);
+  const farCar = buildCar({ team: T0, detail: 0.1, coarse: true }); scene.add(farCar.group); bakeShade(renderer, farCar.group, 'far', { views: 20 }); scene.remove(farCar.group); const F = melt(farCar.group);
   { const g = strip(F.helmet, []); g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); F.body = mergeGeometries([F.body, g]); F.solid = mergeGeometries([F.solid, ...F.wheels.map((w) => w.geo.clone().translate(w.at.x, w.at.y, w.at.z))]); }
   const solidM = sharp(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, clearcoat: 0.3, clearcoatRoughness: 0.25 })), rubberM = sharp(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }));
   const rings = mergeGeometries(N.wheels.map((w) => { const s = Math.sign(w.at.z), g = new THREE.RingGeometry(0.24, 0.352, 32); if (s < 0) g.rotateY(Math.PI); return g.translate(w.at.x, w.at.y, w.at.z + s * ((w.front ? 0.155 : 0.195) + 0.004)); }));

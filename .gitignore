@@ -6,3 +6,5 @@ models/warm.json
 .DS_Store
 .env*
 .claude/
+# Players' records: never in the public repository
+backups/

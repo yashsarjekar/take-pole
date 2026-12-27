@@ -7,6 +7,8 @@ A browser racing game on real circuit layouts (Monza, Silverstone, Spa, Suzuka, 
     npm run lan      # same, but people on your Wi-Fi can join
     npm run stats    # visits, games, and how the player test is going
     npm run stats:live   # the same for the game on the web (needs the Railway login)
+    npm run backup       # save the live players' records in backups/ on this computer (never in GitHub)
+    npm run shade        # after changing the shape of a car: remake public/shade.json
     npm test
 
 Needs PostgreSQL running, with an empty database called `takepole` (`createdb takepole`). Another address: `DATABASE_URL=postgresql://...`. `DB=some-file.json` uses a plain file instead, for quick tests. The first start copies an existing `data/db.json` into Postgres once and leaves the file alone.
@@ -21,6 +23,8 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 `npm run stats` also shows, for each day, visits, different browsers, new ones, practice sessions, grid races, friend races, No. 1 runs, reaction tests, accounts made and deleted, and which pages people open. A visit is one browser tab. `public/count.js` reports them and `server/game.js` keeps totals only (`meta.daily` in Postgres). Nothing shows them on the site. Counting started with this version, so earlier visits are not in it.
 
 ## Counting the player test
+"Where people leave" shows how many visits got as far as a loaded game, a first drive and a full lap, and how long loading took.
+
 `npm run stats` shows, for each starting day, how many new players came, finished a lap, came back the next day, and had a friend join their race. The browser remembers what it has reported (`localStorage.seen`); the server keeps only totals, never who. One person on two devices counts twice.
 
 ## Accounts and racing friends
@@ -83,7 +87,7 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 - One 22-car race used about 4% of one M1 core. A first visit downloads about 3.4 MB, plus about 8 MB the first time somebody adds a photo.
 
 ## Before going public
-- Add a privacy notice and database backups.
+- Add a privacy notice. Backups: run `npm run backup` often; restore into an empty database with `DATABASE_URL=... npm run backup -- restore backups/<file>`.
 - Face pictures are personal data: add a way to report one, a privacy notice, and an age rule.
 - Input replay stops fake times, not bots: a program could still drive a legal lap. Review suspicious No. 1 laps.
 - Get legal advice on names, and trademarks.

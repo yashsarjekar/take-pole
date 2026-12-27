@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 
-const TABLES = `
+export const TABLES = `
 create table if not exists players (
   id text primary key, name text not null, bot boolean not null default false, password text, legacy_token text,
   avatar jsonb, car jsonb, best_ms integer, best_lap text, races integer not null default 0, wins integer not null default 0,

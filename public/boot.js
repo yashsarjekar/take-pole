@@ -3,6 +3,15 @@ try { window.TP_TRACK = new URLSearchParams(location.search).get('track') || loc
 // Runs before the game: if it cannot start, say why and what to do instead of loading forever.
 (function () {
   var shown = false;
+  // The start screen can be used straight away: what was tapped is remembered and happens as soon as the game is ready (main.js sets TP_GO)
+  try { window.TP_NEW = !localStorage.seen && !localStorage.token; } catch (e) { window.TP_NEW = true; }
+  var auto = /^#(race=|watch)/.test(location.hash); try { auto = auto || sessionStorage.setup; } catch (e) { /* private window */ }
+  var load = document.getElementById('load'), say = document.getElementById('loadMsg'); if (auto) { load.classList.add('auto'); if (/^#race=/.test(location.hash)) say.textContent = 'Opening your friend\u2019s race\u2026'; }
+  function pick(what, words) { return function () {
+    window.TP_PICK = what; document.getElementById('raceNow').disabled = what === 'race'; say.textContent = words;
+    try { var A = window.AudioContext || window.webkitAudioContext; if (A && !window.TP_AUDIO) { window.TP_AUDIO = new A(); window.TP_AUDIO.resume(); } } catch (e) { /* no sound */ } // phones allow sound only from a tap
+    if (window.TP_GO) setTimeout(window.TP_GO, 30); }; }
+  document.getElementById('raceNow').onclick = pick('race', 'Taking you to the grid\u2026'); document.getElementById('allOpts').onclick = pick('menu', 'Opening the menu\u2026');
   function aboutIn(box) { var move = function () { var about = document.getElementById('about'); if (about) box.appendChild(about); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', move); else move(); } // what the game is, and pages that work without 3D
   function stop(title, lines) {
     var box = document.getElementById('load'); if (shown || !box) return; shown = true;
@@ -49,12 +58,12 @@ try { window.TP_TRACK = new URLSearchParams(location.search).get('track') || loc
     [gl, strict].forEach(function (g) { var l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); });
     return { state: slow ? 'software' : 'ok', name: name };
   };
-  var gpu = window.TP_GPU(), told = false; try { told = sessionStorage.slowOk === '1'; } catch (e) { /* private window */ }
+  var gpu = window.TP_GPU(), told = false; window.TP_3D = gpu.state; try { told = sessionStorage.slowOk === '1'; } catch (e) { /* private window */ }
   // The game itself loads only where it can run. Without a graphics card it would freeze the page for half a minute, also for Google's page checker
   var begun = false;
   function start() { if (begun) return; begun = true; var s = document.createElement('script'); s.type = 'module'; s.src = 'main.js'; s.onerror = function () { failed({ message: '' }); }; document.body.appendChild(s); }
   if (gpu.state === 'none') graphics(true); else if (gpu.state === 'software' && !told) graphics(false);
   window.TP_READY = function () { if (gpu.state === 'ok' || (gpu.state === 'software' && told)) start(); }; // called at the end of the page
-  function failed(e) { if (!document.getElementById('load')) return; stop('The game could not start', ['Something went wrong while loading. Check your connection and try again.', String((e.reason && e.reason.message) || e.message || '').slice(0, 160)]); }
+  function failed(e) { if (window.TP_GO || !document.getElementById('load')) return; stop('The game could not start', ['Something went wrong while loading. Check your connection and try again.', String((e.reason && e.reason.message) || e.message || '').slice(0, 160)]); }
   addEventListener('error', failed); addEventListener('unhandledrejection', failed);
 })();

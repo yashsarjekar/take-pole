@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { gzip } from 'node:zlib';
+import { brotliCompress, constants, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -43,10 +43,18 @@ const MOUNTS = [['/shared/', 'shared'], ['/three/', 'node_modules/three/build'],
 const MAX_BODY = Math.ceil((MAX_TICKS * BYTES_PER_TICK * 4) / 3) + 2048;
 
 // Files are kept in memory, squeezed once, and read again when they change. The tag lets a browser skip what it already has.
-const files = new Map(), squeeze = promisify(gzip);
+const files = new Map(), squeeze = promisify(gzip), tight = promisify(brotliCompress); let squeezing = Promise.resolve();
+// Every program file the game needs, found by following the imports. The page lists them, so they arrive side by side instead of one after another.
+async function modules(url = '/main.js', seen = new Set()) {
+  if (seen.has(url)) return seen; seen.add(url); const [pre, dir] = MOUNTS.find(([m]) => url.startsWith(m)), text = await readFile(path.join(ROOT, dir, url.slice(pre.length)), 'utf8');
+  for (const [, to] of text.matchAll(/^(?:import|export)\s(?:[^'";]*?\sfrom\s*)?['"]([^'"]+)['"]/gm)) await modules(to === 'three' ? '/three/three.module.js' : to.startsWith('three/addons/') ? '/addons/' + to.slice(13) : new URL(to, 'http://x' + url).pathname, seen);
+  return seen;
+}
 async function load(file) {
   const s = await stat(file); if (!s.isFile()) throw new Error('not a file'); const tag = `"${s.size.toString(36)}-${Math.round(s.mtimeMs).toString(36)}"`, old = files.get(file); if (old?.tag === tag) return old;
-  let data = await readFile(file); if (file.endsWith('.html')) data = Buffer.from(data.toString().replaceAll('{{site}}', SITE)); const zip = data.length > 1000 && /\.(html|m?js|css|json|svg|wasm)$/.test(file) ? await squeeze(data, { level: 6 }) : null, f = { tag, data, zip }; files.set(file, f); return f;
+  let data = await readFile(file); if (file.endsWith('.html')) { let text = data.toString().replaceAll('{{site}}', SITE); if (text.includes('{{modules}}')) text = text.replace('{{modules}}', [...await modules()].map((u) => `<link rel="modulepreload" href="${u}">`).join('')); data = Buffer.from(text); } const zip = data.length > 1000 && /\.(html|m?js|css|json|svg|wasm)$/.test(file) ? await squeeze(data, { level: 6 }) : null, f = { tag, data, zip, br: null }; files.set(file, f);
+  if (zip && data.length < 3e6) squeezing = squeezing.then(async () => { f.br = await tight(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: data.length } }); }).catch(() => {}); // a fifth smaller, but slow to make: gzip is sent until it is there
+  return f;
 }
 const hits = new Map();
 setInterval(() => hits.clear(), 60e3).unref();
@@ -109,8 +117,8 @@ const server = http.createServer(async (req, res) => {
     const base = path.join(ROOT, dir), rel = Object.hasOwn(PAGES, p) ? PAGES[p] : decodeURIComponent(p.slice(pre.length));
     const file = path.join(base, rel);
     if (file !== base && !file.startsWith(base + path.sep)) throw new GameError('Not found', 404);
-    const f = await load(file).catch(() => { throw new GameError('Not found', 404); }), zip = f.zip && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), data = zip ? f.zip : f.data;
-    const same = req.headers['if-none-match'] === f.tag; res.writeHead(same ? 304 : 200, { etag: f.tag, vary: 'accept-encoding', ...(zip && { 'content-encoding': 'gzip' }), ...(!same && { 'content-length': data.length }), 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': pre === '/three/' || pre === '/addons/' || pre === '/face/' || file.endsWith('.jpg') ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff',
+    const f = await load(file).catch(() => { throw new GameError('Not found', 404); }), takes = req.headers['accept-encoding'] || '', zip = f.br && /\bbr\b/.test(takes) ? 'br' : f.zip && /\bgzip\b/.test(takes) ? 'gzip' : '', data = zip === 'br' ? f.br : zip ? f.zip : f.data;
+    const same = req.headers['if-none-match'] === f.tag; res.writeHead(same ? 304 : 200, { etag: f.tag, vary: 'accept-encoding', ...(zip && { 'content-encoding': zip }), ...(!same && { 'content-length': data.length }), 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': pre === '/three/' || pre === '/addons/' || pre === '/face/' || file.endsWith('.jpg') ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff',
       'content-security-policy': "connect-src 'self' data: blob:" }); // pages may talk to this server only: the face finder would otherwise report its use to Google
     res.end(same || req.method === 'HEAD' ? undefined : data);
   } catch (e) {
@@ -141,4 +149,4 @@ async function open() {
 }
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { setTimeout(() => process.exit(0), 4000).unref(); if (game) await store?.close(); process.exit(0); });
 server.on('error', (e) => { if (e.code !== 'EADDRINUSE') throw e; console.error(`Take Pole is already running. Open http://localhost:${PORT}\nTo restart it, press Ctrl + C in the window where it runs, then try again.`); process.exit(1); });
-server.listen(PORT, HOST, async () => { await open(); console.log(`Take Pole on http://localhost:${PORT}`); for (const u of nearby()) console.log(`On the same Wi-Fi: ${u}`); });
+server.listen(PORT, HOST, async () => { await open(); console.log(`Take Pole on http://localhost:${PORT}`); modules().then(async (l) => { for (const u of l) { const [pre, dir] = MOUNTS.find(([m]) => u.startsWith(m)); await load(path.join(ROOT, dir, u.slice(pre.length))); } }).catch((e) => console.error('Could not prepare the files:', e.message)); for (const u of nearby()) console.log(`On the same Wi-Fi: ${u}`); });

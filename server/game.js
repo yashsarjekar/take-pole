@@ -108,7 +108,7 @@ export class Game {
   bump(...what) { const d = (this.db.daily[new Date(this.now()).toISOString().slice(0, 10)] ??= {}); for (const k of what) d[k] = (d[k] || 0) + 1; this.#touch('daily', 'all'); this.save(); return {}; }
   // What a browser may report itself. opened: first page in this tab. today: first time today. fresh: first time ever
   visit(page, { opened, today, fresh }) { return this.bump('page:' + page, ...(opened === true ? ['visits'] : []), ...(today === true ? ['people'] : []), ...(fresh === true ? ['fresh'] : [])); }
-  played(what) { if (!['practice', 'grid', 'challenge', 'reaction'].includes(what)) throw new GameError('Nothing to count'); return this.bump(what); }
+  played(what) { if (!['practice', 'grid', 'challenge', 'reaction', 'ready', 'began', 'onelap', 'touch', 'no3d', 'wait3', 'wait6', 'wait12', 'wait99'].includes(what)) throw new GameError('Nothing to count'); return this.bump(what); }
   raceDone(rows) { const seen = []; for (const r of rows) { const p = this.db.players[r.id]; if (!p) continue; seen.push(p); p.races = (p.races || 0) + 1; if (r.won) p.wins = (p.wins || 0) + 1; if (r.podium) p.podiums = (p.podiums || 0) + 1; } this.save(...seen); }
   // Your driver and your car
   look(token, { avatar, car }) { const p = this.auth(token); if (avatar !== undefined) p.avatar = cleanAvatar(avatar, p.name); if (car !== undefined) p.car = cleanCar(car); this.save(p); return this.me(token); }

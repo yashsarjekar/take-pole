@@ -53,10 +53,15 @@ const TURF = `vec2 w = vWp.xz; vec3 pc = mix(texture2D(map, w * .31).rgb, textur
   diffuseColor.rgb *= vec3(.105,.142,.04) * det * mix(vec3(.84, .96, .8), vec3(1.4, 1.14, .8), smoothstep(.42, .74, f)) * (.78 + f2 * .44);`;
 
 export async function loadPhotos() {
-  const L = new THREE.TextureLoader(), get = async (n, srgb, repeat = true) => { const t = await L.loadAsync(`textures/${n}.jpg`); if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; } return t; };
+  const L = new THREE.TextureLoader(), get = async (n, srgb, repeat = true) => { const t = await L.loadAsync(`textures/${n === 'sky' ? n : 'small/' + n}.jpg`); t.userData.name = n; if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; } return t; };
   const [sky, tar, tarN, tarR, turf, turfN, turfR, info] = await Promise.all([get('sky', false, false), get('asphalt', true), get('asphalt-n'), get('asphalt-r'), get('grass', true), get('grass-n'), get('grass-r'), fetch('textures/sky.json').then((r) => r.json())]);
   sky.wrapS = THREE.RepeatWrapping; sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter;
   return { sky, tar, tarN, tarR, turf, turfN, turfR, info };
+}
+
+// The full pictures are fifty times bigger. They replace the small ones after the game has started, one at a time
+export async function sharpen(ph, pause) {
+  for (const k of ['tarN', 'tar', 'turf', 'turfN', 'tarR', 'turfR']) { const t = ph[k], img = new Image(); img.src = `textures/${t.userData.name}.jpg`; try { await img.decode(); } catch { continue; } await pause(); t.dispose(); t.image = img; t.needsUpdate = true; }
 }
 
 export function buildWorld(scene, renderer, geo, ph) {

@@ -192,8 +192,18 @@ export function buildCar({ team = TEAMS[0], ghost = false, tint = 0x49b6ff, deta
   };
 }
 
-// Soft shading in every crevice of the car: how much sky each point can see, measured once on the graphics card at start-up.
-export function bakeShade(renderer, car, { views = 48, half = 3.1, centre = [0, 0, 0], lift = 0.02, bias = 0.006, floor = 0.22 } = {}) {
+// Soft shading in every crevice of the car: how much sky each point can see, measured on the graphics card. That takes a second or more, so the result
+// is kept in shade.json (npm run shade) and used as long as the shapes are the same ones it was made for.
+let ready = {}; export const made = {}; export async function loadShade() { try { ready = await (await fetch('shade.json')).json(); } catch { ready = {}; } }
+const shapesOf = (car) => { const l = []; car.traverse((o) => { if (o.isMesh && o.castShadow) { const a = o.geometry.attributes.position.array; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i]) * (1 + (i % 7)); l.push([o, s]); } }); return l; };
+function useShade(car, key) {
+  const k = ready[key], l = shapesOf(car); if (!k || k.sums.length !== l.length || l.some(([o, s], i) => o.geometry.attributes.position.count !== k.counts[i] || Math.abs(s - k.sums[i]) > 1e-3 * (1 + s))) return false;
+  const b = atob(k.data); let at = 0; for (const [o] of l) { const n = o.geometry.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.fill(b.charCodeAt(at++) / 255, i * 3, i * 3 + 3); o.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.material.vertexColors = true; o.material.needsUpdate = true; }
+  return true;
+}
+function keepShade(car, key) { const l = shapesOf(car); let s = ''; for (const [o] of l) { const c = o.geometry.attributes.color; for (let i = 0; i < c.count; i++) s += String.fromCharCode(Math.round(Math.min(1, c.getX(i)) * 255)); } made[key] = { counts: l.map(([o]) => o.geometry.attributes.position.count), sums: l.map(([, v]) => +v.toPrecision(7)), data: btoa(s) }; }
+export function bakeShade(renderer, car, key, opts) { if (useShade(car, key)) return; measureShade(renderer, car, opts); keepShade(car, key); }
+function measureShade(renderer, car, { views = 48, half = 3.1, centre = [0, 0, 0], lift = 0.02, bias = 0.006, floor = 0.22 } = {}) {
   const S = 192, rt = new THREE.WebGLRenderTarget(S, S, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), px = new Uint8Array(S * S * 4), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 8);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), list = [], parent = car.parent; car.position.set(0, 0, 0); car.rotation.set(0, 0, 0);
   sc.add(car); car.updateMatrixWorld(true); const hidden = [];

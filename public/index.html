@@ -23,11 +23,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" href="start.jpg">
+{{modules}}
 <script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/addons/"}}</script>
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="load"><b>TAKE POLE</b><span>Building the circuit…</span></div>
+<div id="load"><b>TAKE POLE</b><p>Free F1-style racing in your browser</p><div class="btns"><button id="raceNow" type="button">Race now</button><button id="allOpts" type="button">All options</button></div><span id="loadMsg" role="status">Building the circuit…</span></div>
 <script src="boot.js"></script>
 <script type="module" src="count.js"></script>
 
@@ -41,7 +43,7 @@
     <span id="kHeld"></span>
   </section>
   <section id="act">
-    <div class="quick"><button id="gridBtn" class="main hot">Race the grid <small>22 cars</small></button><button id="go" class="main">Practice</button><button id="garBtn" class="main">Driver and car</button></div>
+    <div class="quick"><button id="gridBtn" class="main hot">Race now <small id="gridSay"></small></button><button id="setBtn" class="main">Race settings</button><button id="go" class="main">Practice</button><button id="garBtn" class="main">Driver and car</button></div>
     <p id="invite" hidden></p>
     <form id="join"><div id="joinTabs"><button type="button" data-as="player">Create account</button><button type="button" data-as="login">Log in</button></div><label for="name">Driver name</label><input id="name" name="username" maxlength="16" autocomplete="username" spellcheck="false" required minlength="2"><div id="mailBox"><label for="mail">Email</label><input id="mail" name="email" type="email" autocomplete="email" maxlength="254" required><p class="note">For your account only. Other players never see it.</p></div><label for="pass">Password</label><input id="pass" name="password" type="password" minlength="8" maxlength="200" required><p id="joinErr" role="alert" hidden></p><div><button id="joinGo"></button></div></form>
     <p id="status"></p>
@@ -120,6 +122,7 @@
 <div id="hud" hidden>
   <div id="timer"><span id="lap" class="num">0:00.000</span><span id="delta" class="num"></span></div>
   <div id="target"><span id="tName"></span> <span id="tTime" class="num"></span></div>
+  <div id="coach" hidden></div>
   <div id="flag" hidden></div>
   <div id="tower" hidden><div class="top"><b id="towLap"></b><button id="towGap" type="button" title="Switch gaps (G)"></button></div><ol id="order"></ol></div>
   <div id="feed" hidden><ol aria-live="polite"></ol><form id="sayF" hidden><input id="sayIn" type="text" maxlength="140" autocomplete="off" placeholder="Message, then Enter" aria-label="Message"></form></div>

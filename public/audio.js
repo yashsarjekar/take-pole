@@ -22,7 +22,7 @@ export function makeAudio() {
   }
   function start() {
     if (ctx) return void ctx.resume();
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx = window.TP_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
     const sr = ctx.sampleRate, L = [1, 0].map((load) => RPMS.map((r) => { const o = engineLoop(sr, r, load); return { buffer: buf(o.data), rpm: o.rpm }; }));
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.16; const main = gain(1, ctx.destination); comp.connect(main);
     const out = gain(0, comp), rev = ctx.createConvolver(), rb = ctx.createBuffer(2, roomTail(sr, 0).length, sr); rb.copyToChannel(roomTail(sr, 0), 0); rb.copyToChannel(roomTail(sr, 1), 1); rev.buffer = rb;

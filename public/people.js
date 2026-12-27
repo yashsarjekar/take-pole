@@ -118,23 +118,25 @@ function crewGeo(team, busy) {
   for (const k of ['color', 'color2']) { const a = from.attributes[k].array.slice(); for (let i = 0; i < a.length; i += 3) { const x = a[i], y = a[i + 1], z = a[i + 2], j = !y && !z && x ? 0 : !x && !z && y ? 1 : !x && !y && z ? 2 : -1; if (j < 0) continue; const m = x + y + z; for (let c = 0; c < 3; c++) a[i + c] = trio[j][c] * m; } g.setAttribute(k, new THREE.BufferAttribute(a, 3)); }
   g.boundingSphere = from.boundingSphere || (from.computeBoundingSphere(), from.boundingSphere); crews.set(key, g); return g;
 }
-function crewShape(busy) {
+function* crewParts(busy) {
   const [A, B, D] = [0xff0000, 0x00ff00, 0x0000ff], l = [], rnd = (n) => ((n * 7919) % 97) / 97;
   const man = (n, pose, x, z, face, tool) => { const P = buildPerson({ skin: (n * 3) % 8, hair: 0, hairC: 0, beard: 0, helmet: 0, helmetC: [D, B, A], suit: [A, B] }, { helmet: true, plain: true, scale: 0.97 + rnd(n) * 0.06 }); P.lidC = n % 2 ? B : D; P.pose(pose); P.group.position.set(x, 0, z); P.group.rotation.y = -face; if (tool) tool.forEach((g) => l.push(g.rotateY(-face).translate(x, 0, z))); l.push(bake(P)); P.dispose(); };
   const gun = () => [paint(box(0.34, 0.09, 0.09, 0.62, 0.42, 0.02), 0x2b2e33), paint(new THREE.CylinderGeometry(0.045, 0.05, 0.14, 12).rotateZ(Math.PI / 2).translate(0.83, 0.42, 0.02), 0xb8bdc4), paint(box(0.06, 0.16, 0.05, 0.52, 0.32, 0.02), 0xd02b20)], tyre = (y, x) => [paint(new THREE.TorusGeometry(0.255, 0.105, 10, 22).scale(1, 1, 1.5).rotateY(Math.PI / 2).translate(x, y, 0), 0x17171a), paint(new THREE.CylinderGeometry(0.19, 0.19, 0.2, 16).rotateZ(Math.PI / 2).translate(x, y, 0), 0x3a3e45)];
   let n = 1;
   for (const [x, z] of [[1.75, 1], [1.75, -1], [-1.6, 1], [-1.6, -1]]) { const s = z, f = -s * Math.PI / 2;
-    if (busy) { man(n++, POSES.kneel, x, s * 1.95, f, gun()); man(n++, POSES.carry, x + 0.85, s * 1.85, f - s * 0.45, tyre(0.95, 0.42)); } else { man(n++, POSES.crouch, x, s * 2.35, f, gun()); man(n++, POSES.carry, x + 0.9, s * 2.5, f, tyre(0.95, 0.42)); } }
+    if (busy) { yield; man(n++, POSES.kneel, x, s * 1.95, f, gun()); yield; man(n++, POSES.carry, x + 0.85, s * 1.85, f - s * 0.45, tyre(0.95, 0.42)); } else { yield; man(n++, POSES.crouch, x, s * 2.35, f, gun()); yield; man(n++, POSES.carry, x + 0.9, s * 2.5, f, tyre(0.95, 0.42)); } }
   const jack = (d) => [paint(box(1.05, 0.05, 0.07, 0.75, 0.62, 0).rotateZ(-0.42).translate(0.1, 0.12, 0), 0xd9dde0), paint(box(0.35, 0.1, 0.55, 1.12, 0.12, 0), 0xc9202a), ...[-0.24, 0.24].map((z) => paint(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 12).rotateX(Math.PI / 2).translate(1.0, 0.07, z), 0x17171a))];
-  man(n++, POSES.jack, busy ? 4.05 : 4.3, busy ? 0 : 1.7, Math.PI, busy ? jack() : null); man(n++, POSES.jack, busy ? -4.05 : -4.7, busy ? 0 : 1.7, 0, busy ? jack() : null);
-  man(n++, busy ? POSES.fist : POSES.stand, 3.1, 1.95, Math.PI + 0.4); man(n++, busy ? POSES.crouch : POSES.stand, 0.1, 1.7, -Math.PI / 2);
+  man(n++, POSES.jack, busy ? 4.05 : 4.3, busy ? 0 : 1.7, Math.PI, busy ? jack() : null); yield; man(n++, POSES.jack, busy ? -4.05 : -4.7, busy ? 0 : 1.7, 0, busy ? jack() : null);
+  man(n++, busy ? POSES.fist : POSES.stand, 3.1, 1.95, Math.PI + 0.4); yield; man(n++, busy ? POSES.crouch : POSES.stand, 0.1, 1.7, -Math.PI / 2);
   return mergeGeometries(l);
 }
+const crewShape = (busy) => { const g = crewParts(busy); let s; while (!(s = g.next()).done); return s.value; };
 export function makeCrews(scene, count = 3) {
-  for (const b of [true, false]) shapes[b] ||= crewShape(b); // now, behind the loading screen, not in the middle of a race
+  let making = null; // the figures are put together in the background, a person at a time
   const m = fabric({ roughness: 0.78 }), pool = Array.from({ length: count }, () => { const o = new THREE.Mesh(new THREE.BufferGeometry(), m); o.castShadow = o.receiveShadow = true; o.visible = false; scene.add(o); return o; });
   // stops: [{ team, x, y, z, turn, busy }], nearest first
-  return { show(stops) { pool.forEach((o, i) => { const s = stops[i]; o.visible = !!s; if (!s) return; o.geometry = crewGeo(s.team, s.busy); o.position.set(s.x, s.y + (s.busy ? Math.sin(performance.now() * 0.03 + i) * 0.006 : 0), s.z); o.rotation.y = s.turn; }); }, warm(team) { crewGeo(team, true); crewGeo(team, false); } };
+  return { show(stops) { pool.forEach((o, i) => { const s = stops[i]; o.visible = !!s; if (!s) return; o.geometry = crewGeo(s.team, s.busy); o.position.set(s.x, s.y + (s.busy ? Math.sin(performance.now() * 0.03 + i) * 0.006 : 0), s.z); o.rotation.y = s.turn; }); }, async warm(team) { await making; crewGeo(team, true); crewGeo(team, false); },
+    prepare(pause) { making = (async () => { for (const b of [true, false]) { if (shapes[b]) continue; const g = crewParts(b); let s; while (!(s = g.next()).done) await pause(); shapes[b] ||= s.value; } })(); return making; } };
 }
 // A marshal with the chequered flag beside the finish line
 export function makeFlag(scene, pos, turn) {
