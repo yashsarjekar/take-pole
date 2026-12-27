@@ -211,3 +211,4 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* iPhones othe
 .quick #garBtn { grid-column: 1 / -1; }
 #coach { position: absolute; left: 50%; bottom: 7.5rem; transform: translateX(-50%); display: grid; gap: .15rem; width: max-content; max-width: min(92vw, 420px); padding: .6rem 1.1rem; border-radius: 6px; background: var(--panel); text-align: center; font-weight: 600; font-size: 1.05rem; }
 @media (max-width: 700px) and (orientation: portrait) { body.touch #coach { bottom: 190px; font-size: .95rem; } } @media (max-height: 500px) { body.touch #coach { bottom: 104px; font-size: .9rem; padding: .4rem .9rem; } }
+#load.stopped { display: flex; flex-direction: column; align-items: center; justify-content: safe center; } #load.stopped > * { flex: none; }

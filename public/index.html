@@ -24,8 +24,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css">
 <link rel="preload" as="image" href="start.jpg">
-{{modules}}
+<!-- The import map has to come before anything that loads a program file, also before the preload list -->
 <script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/addons/"}}</script>
+{{modules}}
 </head>
 <body>
 <canvas id="view"></canvas>
