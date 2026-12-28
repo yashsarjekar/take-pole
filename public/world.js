@@ -246,7 +246,7 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
     for (const [x, z] of p) { const n = nearest(x, z), sg = Math.sign(n.lat) || 1, need = (sg > 0 ? T.wo[n.i] : T.wl[n.i]) + 3 - Math.abs(n.lat); if (n.d < 40 && need > push) { push = need; nx = -T.ty[n.i] * sg; nz = T.tx[n.i] * sg; } }
     return p.map(([x, z]) => [x + nx * push, z + nz * push]);
   };
-  const seats = [], steps = [], roofs = [], cols = [];
+  const seats = [], steps = [], roofs = [], cols = [], crowds = [];
   for (const flat of geo.stands) {
     const p = place(flat); let best = 0, ux = 1, uz = 0;
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ux = (b[0] - a[0]) / l; uz = (b[1] - a[1]) / l; } });
@@ -254,6 +254,7 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
     const len = u1 - u0, dep = v1 - v0, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, cx = cu * ux - cv * uz, cz = cu * uz + cv * ux;
     const n = nearest(cx, cz), front = (T.x[n.i] - cx) * -uz + (T.y[n.i] - cz) * ux > 0 ? 1 : -1; // which long side faces the track
     const basis = new THREE.Matrix4().makeRotationY(-Math.atan2(uz, ux)).setPosition(cx, 0, cz), rows = Math.max(3, Math.min(16, Math.floor(dep / 1.15))), rd = dep / rows, rise = 0.62, h0 = 1.2;
+    crowds.push({ x: cx, z: cz, ux, uz, half: len / 2, deep: dep / 2, size: Math.min(1, 0.45 + (len * rows) / 1400) });
     const put = (list, w, h, d, x, y, z, rx = 0) => list.push(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z).applyMatrix4(basis));
     for (let r = 0; r < rows; r++) {
       const z = front * (dep / 2 - (r + 0.5) * rd), y = h0 + r * rise; put(steps, len, 0.7, rd, 0, y, z);
@@ -362,7 +363,9 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
   const weather = (w, cam, dt) => {
     WET.value = Math.min(1, w * 1.18); if (w > 0.3 && !dull) greyDay(); scene.environment = w > 0.3 ? dull : bright; const k = Math.min(1, w * 1.6); sun.intensity = 4.6 * (1 - 0.78 * k); hemi.intensity = 0.3 + 0.35 * k; hemi.groundColor.copy(earth).multiplyScalar(1 - 0.75 * k); scene.environmentIntensity = 0.85 - 0.18 * k; scene.fog.color.copy(fogC).lerp(grey, k); scene.fog.near = 420 - 390 * k; scene.fog.far = 5200 - 4200 * k;
     rain.visible = w > 0.01; if (!rain.visible) return; rm.uniforms.a.value = 0.16 + 0.34 * w; drop.copy(cam).sub(was); if (dt > 0 && drop.length() < 8) rm.uniforms.lean.value.set(drop.x / dt, 0, drop.z / dt).multiplyScalar(-0.016).add(new THREE.Vector3(0.03, -0.42, 0.02)).multiplyScalar(0.9); was.copy(cam); const o = rm.uniforms.off.value; o.y -= dt * 11; o.x = -cam.x; o.z = -cam.z; o.y = ((o.y % 1400) + 1400) % 1400; };
-  return { sun, sunDir, clouds, greyDay, setKing, guide, weather, gantry: grid, cull: (p, far) => {
+  // How close the listener is to the people in the stands: near 0..1, and which side they are on (right = the listener's right-hand direction)
+  const crowd = { near: 0, pan: 0 }, hearCrowd = (p, right) => { let all = 0, side = 0; for (const s of crowds) { const dx = s.x - p.x, dz = s.z - p.z; if (Math.abs(dx) > 260 || Math.abs(dz) > 260) continue; const a = -(dx * s.ux + dz * s.uz), k = Math.max(-s.half, Math.min(s.half, a)), ex = dx + s.ux * k, ez = dz + s.uz * k, d = Math.hypot(ex, ez) || 1, g = s.size / (1 + (Math.max(0, d - s.deep) / 26) ** 1.7); all += g; side += (g * (ex * right.x + ez * right.z)) / d; } crowd.near = 1 - Math.exp(-all * 1.35); crowd.pan = all > 0.01 ? side / all : 0; return crowd; };
+  return { sun, sunDir, clouds, hearCrowd, greyDay, setKing, guide, weather, gantry: grid, cull: (p, far) => {
     for (const m of lod) { const d = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius, u = m.userData; m.visible = d < (u.far || far); u.small = d < 240; if (u.geo) m.geometry = u.geo[d < (u.fine || 45) ? 0 : 1]; }
     for (const m of near) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < 45;
   },

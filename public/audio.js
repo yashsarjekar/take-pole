@@ -1,4 +1,4 @@
-// Everything you hear. The loops come from engine.js; this file mixes them live. No recordings are used.
+// Everything you hear. The car comes from engine.js, the world around it from ambient.js; this file mixes them live. No recordings are used.
 import { RPMS, engineLoop, blend, crashSound, popSound, shiftSound, scrapeLoop, roomTail } from './engine.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const REV = { idle: 4200, max: 12200 };
@@ -9,7 +9,7 @@ export function gearFor(v, now = 0) { v = Math.abs(v); let g = Math.min(8, Math.
 export function revsFor(v, g, gas = 0) { const real = (Math.abs(v) / TOP[g]) * REV.max, slip = g === 1 ? 5200 + 4600 * Math.max(0, gas) : 0; return Math.max(0.1, Math.min(1, (Math.max(real, slip, REV.idle) - REV.idle) / (REV.max - REV.idle))); }
 
 export function makeAudio() {
-  let ctx, on = localStorage.mute !== '1', n, B, lastGear = 0, cutT = 0, upT = -9, lastPedal = 0, popT = 0, hush = 0, revs = REV.idle, others = new Map();
+  let ctx, on = localStorage.mute !== '1', n, B, lastGear = 0, cutT = 0, upT = -9, lastPedal = 0, popT = 0, hush = 0, revs = REV.idle, others = new Map(), W = {}, heat = 0, seenT = 0, quiet = false;
   const buf = (x) => { const b = ctx.createBuffer(1, x.length, ctx.sampleRate); b.copyToChannel(x, 0); return b; };
   const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
   const filt = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
@@ -24,7 +24,8 @@ export function makeAudio() {
     if (ctx) return void ctx.resume();
     ctx = window.TP_AUDIO || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
     const sr = ctx.sampleRate, L = [1, 0].map((load) => RPMS.map((r) => { const o = engineLoop(sr, r, load); return { buffer: buf(o.data), rpm: o.rpm }; }));
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.16; const main = gain(1, ctx.destination); comp.connect(main);
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.16; const roof = ctx.createWaveShaper(); roof.curve = Float32Array.from({ length: 2049 }, (_, i) => { const v = ((i - 1024) / 1024) * 2, m = Math.abs(v); return Math.sign(v) * (m < 0.7 ? m : 0.7 + 0.28 * Math.tanh((m - 0.7) / 0.28)); }); roof.oversample = '2x'; roof.connect(ctx.destination); // the loudest peaks are rounded off instead of cut
+    const main = gain(1, gain(0.5, roof)); comp.connect(main);
     const out = gain(0, comp), rev = ctx.createConvolver(), rb = ctx.createBuffer(2, roomTail(sr, 0).length, sr); rb.copyToChannel(roomTail(sr, 0), 0); rb.copyToChannel(roomTail(sr, 1), 1); rev.buffer = rb;
     const wet = gain(0.16, out), space = gain(1, rev); rev.connect(wet);
     const tone = filt('highshelf', 2600, 0.7, out), body = filt('peaking', 150, 0.9, tone); tone.gain.value = 0; body.gain.value = 0; tone.connect(space);
@@ -36,6 +37,13 @@ export function makeAudio() {
     const kerb = gain(0, filt('lowpass', 420, 2, out)), ks = hum('sawtooth', kerb); ks.g.value = 0.9;
     B = { L, out, noise, crash: [buf(crashSound(sr, 0)), buf(crashSound(sr, 1))], pops: [1, 2, 3, 4].map((k) => buf(popSound(sr, k))), up: [1, 2, 3].map((k) => buf(shiftSound(sr, true, k))), down: [1, 2, 3].map((k) => buf(shiftSound(sr, false, k))) };
     n = { main, out, tone, body, eng, cut, me: engine(cut, L), whine: hum('triangle', tone), turbo: hum('sine', tone), breath: hiss('bandpass', 3600, 0.8, tone), wind: hiss('bandpass', 480, 0.4), air: hiss('highpass', 2400, 0.5), skid: hiss('bandpass', 1500, 1.2), squeal, sq, dirt: hiss('lowpass', 210, 1.2), kerb, ks, scrape: gain(0, out) }; loop(buf(scrapeLoop(sr)), n.scrape);
+    // The world around the car. Its sounds are made on another thread and join in as they arrive
+    const pan = () => (ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain()), all = gain(0, comp), helmet = filt('lowpass', 15000, 0.4, all), side = pan(), air = filt('lowpass', 5000, 0.4, side); side.connect(helmet);
+    const part = (to) => gain(0, to); n.w = { all, helmet, side, air, murmur: part(air), roar: part(air), applause: part(helmet), rain: part(helmet), patter: part(helmet), washF: filt('peaking', 900, 0.7, helmet) }; n.w.washF.gain.value = 5; n.w.wash = part(n.w.washF);
+    const got = ({ name, sr: rate, chans }) => { const b = ctx.createBuffer(chans.length, chans[0].length, rate); chans.forEach((c, i) => b.copyToChannel(c, i)); if (name in n.w) loop(b, n.w[name]); else (W[name] ||= []).push(b); };
+    const slowly = async () => { const { everything } = await import('./ambient.js'); for (const [name, rate, chans] of everything()) { got({ name, sr: rate, chans }); await new Promise((r) => setTimeout(r, 60)); } };
+    try { const w = new Worker('/ambient.js', { type: 'module' }); let any = false; w.onmessage = (e) => { any = true; if (e.data) got(e.data); }; w.onerror = () => { if (!any) { any = true; slowly().catch(() => {}); } }; w.postMessage(1); } catch { slowly().catch(() => {}); } // older browsers: a piece at a time
+    document.addEventListener('visibilitychange', () => { quiet = document.hidden; if (quiet) for (const g of [n.out, all]) { g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); } }); // nothing keeps playing behind another tab
   }
   const shot = (b, vol, rate = 1, pan = 0, to = B.out) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(to); } else g.connect(to); s.start(); };
   return {
@@ -48,7 +56,7 @@ export function makeAudio() {
     // s: { live, far (heard from the trackside: only the other engines), rpm 0..1, gear, pedal, v, slip, off, kerb, wall, boost, inside }
     update(s) {
       if (!ctx) return;
-      const t = ctx.currentTime, v = Math.abs(s.v), th = Math.max(0, s.pedal); set(n.out.gain, s.live && on ? 0.8 : 0, 0.08); if (!s.live) { lastGear = 0; return; }
+      const t = ctx.currentTime, v = Math.abs(s.v), th = Math.max(0, s.pedal); set(n.out.gain, s.live && on && !quiet ? 0.8 : 0, 0.08); if (!s.live) { lastGear = 0; return; }
       const want = REV.idle + clamp(s.rpm, 0, 1) * (REV.max - REV.idle);
       if (lastGear && s.gear !== lastGear && v > 4 && !s.far) {
         const G = n.cut.gain, one = (l) => l[(Math.random() * 3) | 0], hard = 0.55 + 0.45 * th; G.cancelScheduledValues(t); G.setValueAtTime(1, t);
@@ -67,6 +75,19 @@ export function makeAudio() {
       const q = clamp(v / 92, 0, 1.1); set(n.wind.g, 0.42 * q * q, 0.1); set(n.wind.f, 260 + 620 * q, 0.1); set(n.air.g, (s.inside ? 0.05 : 0.09) * q * q, 0.1);
       const sl = v > 7 && !s.off ? clamp((s.slip - 0.13) * 2.6, 0, 1) : 0, lock = s.pedal < -0.85 && v > 25 && !s.off ? 0.12 : 0; set(n.skid.g, 0.34 * sl + lock * 0.6, 0.05); set(n.squeal.gain, 0.17 * sl + lock * 0.35, 0.06); n.sq.forEach((o, i) => set(o.detune, sl * 160 - (s.pedal < 0 ? 120 : 0), 0.08));
       set(n.dirt.g, s.off ? clamp(v / 14, 0, 1) * 1.1 : 0, 0.05); set(n.ks.f, clamp(v / 0.9, 8, 110)); set(n.kerb.gain, s.kerb && v > 6 ? 0.5 : 0, 0.02); set(n.scrape.gain, s.wall && v > 2 ? clamp(v / 32, 0.15, 0.8) : 0, 0.03);
+    },
+    // Something worth shouting about: 0..1
+    cheer(k) { heat = Math.max(heat, k); },
+    // Sounds of a pit stop. vol 0..1, pan -1..1
+    pit(what, vol, pan = 0) { if (!ctx || !on || quiet || !W[what] || vol < 0.02) return; const l = W[what]; shot(l[(Math.random() * l.length) | 0], vol, 0.93 + Math.random() * 0.14, clamp(pan, -0.95, 0.95), n.w.all); },
+    // s: null for silence, or { near (grandstands) 0..1, pan, base (how lively the crowd is anyway) 0..1, rain 0..1, wash (water off the tyres) 0..1, v, inside, party (podium) 0..1 }
+    world(s, dt) {
+      if (!ctx) return; const w = n.w, t = ctx.currentTime; set(w.all.gain, s && on && !quiet ? 0.8 : 0, 0.12); if (!s) { heat = 0; return; }
+      heat *= Math.exp(-dt / 3.2); const hot = clamp(Math.max(heat, s.base), 0, 1), q = clamp(s.v / 92, 0, 1), ears = 1 - (s.inside ? 0.45 : 0.25) * q; // wind and engine drown the crowd at speed
+      set(w.helmet.frequency, s.inside ? 4200 : 15000, 0.1); if (w.side.pan) set(w.side.pan, clamp(s.pan, -0.8, 0.8), 0.08); set(w.air.frequency, 1300 + 7000 * s.near ** 1.3, 0.1);
+      set(w.murmur.gain, s.near * 0.55 * (1 - hot * 0.7) * ears * (1 - s.party), 0.12); set(w.roar.gain, s.near * (0.18 + 1.4 * hot ** 1.1) * ears, hot > 0.5 ? 0.22 : 0.5); set(w.applause.gain, s.party * 0.24 * (0.45 + 0.55 * hot), 0.3);
+      set(w.rain.gain, s.rain * (s.inside ? 0.34 : 0.5), 0.3); set(w.patter.gain, s.rain * (s.inside ? 1.5 : 0.25) * (0.55 + 0.45 * q), 0.3); set(w.wash.gain, clamp(s.wash, 0, 1) * 0.95, 0.09); set(w.washF.frequency, 700 + 1500 * q, 0.15);
+      const loud = s.near * ears * hot; if (t > seenT && loud > 0.12 && W.cheer) { seenT = t + (0.35 + Math.random() * 1.9) / (0.4 + hot); const k = Math.random(), l = k < 0.62 ? W.cheer : k < 0.9 ? W.whistle : W.horn; if (l) shot(l[(Math.random() * l.length) | 0], loud * (l === W.cheer ? 0.34 : l === W.horn ? 0.1 : 0.07) * (0.4 + Math.random() * 0.6), 0.88 + Math.random() * 0.26, clamp(s.pan + (Math.random() - 0.5) * 1.1, -0.9, 0.9), w.helmet); }
     },
     // Rival cars: list of { id, rpm 0..1, pedal, dist, pan -1..1, toward m/s }
     rivals(list, live) {

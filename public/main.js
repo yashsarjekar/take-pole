@@ -20,7 +20,7 @@ import { buildCockpit, EYE } from './cockpit.js';
 import { makeAudio, gearFor, revsFor } from './audio.js';
 import { makeFleet, dressing } from './fleet.js';
 import { makeCrews, makeFlag } from './people.js';
-import { makeCeremony } from './ceremony.js';
+import { makeCeremony, CEREMONY } from './ceremony.js';
 import { makeGarage } from './garage.js';
 import { VIEWS, aim, place as placeCam, shotSpace, Director, Inset } from './tv.js';
 import { Tower, Telemetry, dataScreen, phone, tyreCard, caption, hideCaption, colourOf } from './broadcast.js';
@@ -455,7 +455,7 @@ const raceInput = () => { if (race?.car && race.car.stops !== stopsDone) { if (r
 // Sparks, dust and noise where bodywork meets something hard
 function impact(c, v, mine) {
   if (v > 3 && race) director.tell('crash', race.cars.indexOf(c), v > 6 ? 6 : 3, 'Contact');
-  const d = sim ? Math.hypot(c.x - sim.x, c.y - sim.y) : 0; audio.crash(mine ? v : v / (1 + d / 12)); if (mine) shakeT = Math.min(1, shakeT + v / 18);
+  const d = sim ? Math.hypot(c.x - sim.x, c.y - sim.y) : 0; audio.crash(mine ? v : v / (1 + d / 12)); if (v > 9) audio.cheer(0.6); if (mine) shakeT = Math.min(1, shakeT + v / 18);
   const wall = c.wall ? Math.sign(c.lat) : 0, sx = c.x - T.ty[c.idx] * wall * 1.2, sz = c.y + T.tx[c.idx] * wall * 1.2, wx = c.hx * c.vx - c.hy * c.vy, wz = c.hy * c.vx + c.hx * c.vy, R = Math.random;
   for (let i = 0; i < Math.min(26, 4 + v * 1.6); i++) parts.emit(sx + (R() - 0.5) * 2, height(c.s) + 0.2 + R() * 0.5, sz + (R() - 0.5) * 2, wx * (0.3 + R() * 0.6) + (R() - 0.5) * 9, 1 + R() * 5, wz * (0.3 + R() * 0.6) + (R() - 0.5) * 9, 0.03 + R() * 0.04, 0, 0.3 + R() * 0.6, [9, 4.2, 1.1], 1, 9);
   if (v > 4) for (let i = 0; i < 6; i++) parts.emit(sx, height(c.s) + 0.4, sz, wx * 0.2 + (R() - 0.5) * 4, 1 + R() * 2, wz * 0.2 + (R() - 0.5) * 4, 0.7, 3.2, 1.3, [0.45, 0.44, 0.43], 0.35);
@@ -500,15 +500,15 @@ function hud(c) {
 let place = 1;
 const tagV = new THREE.Vector3(), side = new THREE.Vector3();
 function raceHud(c, dot) {
-  const o = order(race.cars), lead = o[0]; place = o.indexOf(race.me) + 1;
+  const o = order(race.cars), lead = o[0], was = place; place = o.indexOf(race.me) + 1; if (place && place < was && race.tick > 300 && !watching()) audio.cheer(place === 1 ? 1 : 0.75);
   race.cars.forEach((q, i) => q && i !== race.me && dot(q.x, q.y, colourOf(race.grid[i]), watching() && i === filmed ? 15 : 9)); const now = performance.now();
   if (frames % 5 === 0) { race.rows = race.timing.rows(race.cars); race.tower.draw(race.rows, watching() ? filmed : -1, speakers, now); if (race.tick > 0) tellStory(now); if (!$('multi').hidden) dataScreen(race, race.rows, filmed); if (race.car) tyreCard(race.car, race, want, next); }
   if (!$('tele').hidden) { const i = watching() ? filmed : race.me, q = race.cars[i]; if (q) race.tele.draw(i, q, race.grid[i], race.rows.find((w) => w.i === i), 1 / 60); }
   if (frames % 6 || watching()) { if (watching() && now > noteT) $('flag').hidden = true; return; }
-  const f = $('flag'); if (c.fin) { f.hidden = false; f.textContent = `Finished P${place}`; } else if (c.vx < 2 && race.tick > 300 && !keys.has('g') && !c.pit) { f.hidden = false; f.textContent = 'Stuck? Hold R'; } else if (now > noteT) f.hidden = true;
+  const f = $('flag'); if (c.fin && !race.cheered) { race.cheered = true; audio.cheer(1); } if (c.fin) { f.hidden = false; f.textContent = `Finished P${place}`; } else if (c.vx < 2 && race.tick > 300 && !keys.has('g') && !c.pit) { f.hidden = false; f.textContent = 'Stuck? Hold R'; } else if (now > noteT) f.hidden = true;
 }
 function drawRivals(dt, f) {
-  let near = []; camera.updateMatrixWorld(); side.setFromMatrixColumn(camera.matrixWorld, 0); const E = camera.position, tv = watching(), wet = wetness(race.rules, race.tick, T), stops = [], small = phone();
+  let near = []; mist = 0; camera.updateMatrixWorld(); side.setFromMatrixColumn(camera.matrixWorld, 0); const E = camera.position, tv = watching(), wet = wetness(race.rules, race.tick, T), stops = [], small = phone();
   race.cars.forEach((c, i) => {
     const o = others[i]; if (c?.pit) { const m = metres(c), b = boxAt(c.box); if (c.pit === 2 || (c.pit === 1 && b - m < 130) || (c.pit === 3 && m - b < 45)) { const k = ((Math.round(b / T.ds) % T.N) + T.N) % T.N, p = at(k, PIT.box), off = b - Math.round(b / T.ds) * T.ds; stops.push({ team: TEAMS[race.grid[i].team], x: p.x + T.tx[k] * off, y: p.y, z: p.z + T.ty[k] * off, turn: -Math.atan2(T.ty[k], T.tx[k]), busy: c.pit === 2 && c.pitT > 8, d: (p.x - E.x) ** 2 + (p.z - E.z) ** 2 }); } }
     if (!o) { if (c && i === race.me) { if (race.shownTyre !== c.tyre) me3.setTyre(TYRES[(race.shownTyre = c.tyre)].color); if (c.pit === 2) me3.group.position.y += 0.07; } return; }
@@ -518,10 +518,29 @@ function drawRivals(dt, f) {
     const show = tagV.z < 1 && d > 4 && d < (tv ? 120 : small ? 45 : 75) && tagV.x > -1.05 && tagV.x < ($('multi').hidden ? 1.05 : 0.34) && !c.pit && !(tv && (i === filmed && tvOut.kind === 'onboard')); o.tag.hidden = !show; if (show) { o.tag.style.transform = `translate(-50%,-100%) translate(${((tagV.x + 1) / 2) * innerWidth}px,${((1 - tagV.y) / 2) * innerHeight}px)`; o.tag.style.opacity = Math.min(1, ((tv ? 130 : 85) - d) / 40); }
     if (wet > 0.05 && c.vx > 28 && d < 140 && Math.random() < 0.55) for (const s of [-0.8, 0.8]) parts.emit(p.x - p.hx * 2.2 - p.hy * s, o.car.group.position.y + 0.3, p.y - p.hy * 2.2 + p.hx * s, p.hx * c.vx * 0.45, 1.6 + Math.random() * 2.2, p.hy * c.vx * 0.45, 0.7, 4.5, 0.75, [0.62, 0.65, 0.7], 0.13 * Math.min(1, wet * 2));
     if (d > 260 || (tv && i === filmed && tvOut.kind === 'onboard')) return; const v = Math.abs(c.vx), g = (o.gear = gearFor(v, o.gear)), rx = (c.hx * c.vx - c.hy * c.vy) - ear.x, rz = (c.hy * c.vx + c.hx * c.vy) - ear.z;
+    if (wet > 0.05) mist += (wet * Math.min(1, v / 65)) / (1 + (d / 9) ** 1.6);
     near.push({ id: i, rpm: v < 4 ? 0.12 + 0.6 * Math.max(0, c.pedal) : revsFor(v, g, c.pedal), pedal: Math.max(0, c.pedal), dist: d, pan: (dx * side.x + dz * side.z) / d, toward: -(rx * dx + rz * dz) / d });
   });
   audio.rivals(near.sort((a, b) => a.dist - b.dist).slice(0, 5), true); crews.show(stops.sort((a, b) => a.d - b.d).filter((q) => q.d < 260 ** 2).slice(0, 3)); const L = race.cars[race.rows[0].i]; flagMan.update(!!L && L.lap >= race.laps - 1 && (L.fin || L.dist > T.length * 0.8), performance.now());
 }
+// ---------- the world you hear ----------
+let mist = 0; // water thrown up by the cars around us
+const heard = new Map(), partyT = [[0.1, 0.45], [3.4, 0.6], [6.0, 1], [11.8, 0.85], [CEREMONY.cut, 0.7], [CEREMONY.lift, 1], [CEREMONY.lift + 2.6, 0.85]]; let partyAt = 0;
+function surround(c, dt) {
+  const live = mode === 'drive' || mode === 'count' || mode === 'race', party = mode === 'podium' && !!show, tv = watching() && tvOut.kind !== 'onboard'; if (!live && !party) { heard.clear(); return audio.world(null, dt); }
+  camera.updateMatrixWorld(); side.setFromMatrixColumn(camera.matrixWorld, 0); const p = world.hearCrowd(camera.position, side), wet = picture.wet || 0, v = Math.abs(mode === 'count' || party ? 0 : c.vx);
+  if (party) { const was = partyAt; partyAt = show.t; for (const [t, k] of partyT) if (was < t && partyAt >= t) { audio.cheer(k); if (t === CEREMONY.lift) audio.pit('cannon', 0.55); } } else partyAt = 0;
+  const last = race && race.rows?.[0] && race.cars[race.rows[0].i]?.lap >= race.laps - 1;
+  audio.world({ near: party ? 1 : p.near, pan: party ? p.pan * 0.4 : p.pan, base: party ? 0.5 : race ? (last ? 0.42 : 0.26) : 0.12, rain: wet, wash: (tv ? 0 : wet * Math.min(1, v / 60) * 0.55) + (race && live ? mist : 0), v: tv ? 0 : v, inside: inSeat, party: party ? 1 : 0 }, dt);
+  if (race && live) race.cars.forEach((q, i) => { // pit stops: up on the jacks, four guns, new tyres, four guns, down
+    if (!q || q.pit !== 2) return void heard.delete(i); let h = heard.get(i), mine = i === race.me && !watching(); if (!h) heard.set(i, (h = { all: q.pitT, done: 0 })); const e = 1 - (q.pitT - 8) / Math.max(1, h.all - 8);
+    const d = Math.hypot(q.x - camera.position.x, q.y - camera.position.z), vol = mine ? 1 : 1 / (1 + (d / 9) ** 1.5), at = d > 1.5 ? ((q.x - camera.position.x) * side.x + (q.y - camera.position.z) * side.z) / d : 0; if (vol < 0.03) return;
+    while (h.done < STOP.length && e >= STOP[h.done][0]) { const [, what, k, off] = STOP[h.done++]; audio.pit(what, k * vol * 1.7, mine ? off : at + off * 0.2); }
+  });
+}
+// When each noise comes, as a share of the stop; what; how loud; left or right
+const STOP = [[0, 'jackUp', 0.55, 0], [0.03, 'gunOff', 0.5, -0.6], [0.05, 'gunOff', 0.42, 0.55], [0.08, 'gunOff', 0.36, 0.7], [0.1, 'gunOff', 0.32, -0.75], [0.4, 'thump', 0.5, -0.5], [0.45, 'thump', 0.42, 0.55], [0.5, 'gunOn', 0.52, -0.6], [0.53, 'gunOn', 0.44, 0.55], [0.57, 'gunOn', 0.36, 0.7], [0.61, 'gunOn', 0.32, -0.75], [0.985, 'jackDown', 0.8, 0]];
+
 const ear = { x: 0, z: 0 }; // how fast the listener is moving
 
 // ---------- loop ----------
@@ -544,11 +563,11 @@ function frame(now) {
   requestAnimationFrame(frame); requestAnimationFrame(() => (window.TP_SHOWN = performance.now()));
   if (mode === 'menu' && now - last < 30) return; // the menu's background needs no more than 30 pictures a second
   gap = now - last; const dt = Math.min(0.1, gap / 1000); last = now;
-  if (mode === 'garage') { audio.update({ live: false, v: 0, pedal: 0 }); return garage.draw(dt, now, picture); }
-  if (mode === 'count') { const n = Math.ceil((countEnd - now) / 1000); world.setLights(n > 0 ? (4 - n) + 2 : 0); if (n !== shownCount) { shownCount = n; $('count').hidden = n <= 0; $('count').textContent = n; audio.beep(n > 0 ? 440 : 880, n > 0 ? 0.16 : 0.45); } if (n <= 0) { mode = 'drive'; acc = 0; } }
+  if (mode === 'garage') { audio.update({ live: false, v: 0, pedal: 0 }); audio.world(null, dt); return garage.draw(dt, now, picture); }
+  if (mode === 'count') { const n = Math.ceil((countEnd - now) / 1000); world.setLights(n > 0 ? (4 - n) + 2 : 0); if (n !== shownCount) { shownCount = n; $('count').hidden = n <= 0; $('count').textContent = n; if (n <= 0) audio.cheer(0.7); audio.beep(n > 0 ? 440 : 880, n > 0 ? 0.16 : 0.45); } if (n <= 0) { mode = 'drive'; acc = 0; } }
   if (mode === 'drive' || mode === 'menu') { acc += dt; let k = 0; while (acc >= 1 / TICK && k++ < 8) { acc -= 1 / TICK; tick(); } if (k >= 8) acc = 0; }
   if (race) {
-    const left = -race.clock(now) / TICK, n = Math.ceil(left); if (n !== shownCount) { shownCount = n; world.setLights(n > 0 && n <= 5 ? 6 - n : 0); $('count').hidden = n <= 0; $('count').textContent = n > 3 ? 'Get ready' : n; $('count').classList.toggle('words', n > 3); if (n >= 0 && n <= 3) audio.beep(n > 0 ? 440 : 880, n > 0 ? 0.16 : 0.45); }
+    const left = -race.clock(now) / TICK, n = Math.ceil(left); if (n !== shownCount) { shownCount = n; world.setLights(n > 0 && n <= 5 ? 6 - n : 0); $('count').hidden = n <= 0; $('count').textContent = n > 3 ? 'Get ready' : n; $('count').classList.toggle('words', n > 3); if (n === 0) audio.cheer(1); if (n >= 0 && n <= 3) audio.beep(n > 0 ? 440 : 880, n > 0 ? 0.16 : 0.45); }
     race.advance(now, raceInput, (i, v) => impact(race.cars[i], v, i === race.me)); race.settle(dt); if (watching()) { if (tvKind === 'tv') director.pick(now, race, race.rows); if (!race.cars[director.car]) director.car = race.rows[0].i; filmed = director.car; } const who = watching() ? filmed : race.me; sim = race.cars[who] || sim; prev = race.prev[who] || prev;
     if (!net && race.tick > 60) { const S = race.story, me1 = race.car, done = me1 ? me1.fin : race.rows.slice(0, 3).every((q) => race.cars[q.i].fin); if (done && !S.over) S.over = now + (me1 ? 4200 : 9000); if (S.over && now > S.over) { soloOver(); } }
   }
@@ -610,7 +629,7 @@ function frame(now) {
   if (race) drawRivals(dt, f);
   parts.update(dt, innerHeight * quality * 0.9);
   world.guide.visible = guide && mode !== 'menu' && !cool && !watch && !free && !(race && sim.pit); world.guide.material.uniforms.v.value = v; world.guide.material.uniforms.car.value.set(x, y); world.guide.material.uniforms.dir.value.set(dirx, diry);
-  hud(sim);
+  hud(sim); surround(sim, dt);
   if (inSeat) {
     camera.updateMatrixWorld(); seatCam.position.copy(camera.position); seatCam.quaternion.copy(camera.quaternion); seatCam.fov = camera.fov; seatCam.aspect = camera.aspect; seatCam.updateProjectionMatrix();
     if (frames % 2 === 0 && world.sun.shadow.map) { // mirrors refresh every other frame, reusing the shadows already drawn

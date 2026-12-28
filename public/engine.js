@@ -2,17 +2,17 @@
 // through its exhaust pipe, the shared tailpipe and the airbox. Rendered once into short loops, one per engine
 // speed, on and off the throttle. Pure maths (no Web Audio), so it can be measured outside a browser.
 export const RPMS = [4200, 5600, 7200, 8900, 10600, 12400];
-const rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+export const rng = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 
 // Repeats a filter over the loop twice so its end flows into its start without a click
-const ring = (x, f) => { const y = new Float32Array(x.length); for (let pass = 0; pass < 2; pass++) for (let i = 0; i < x.length; i++) y[i] = f(x[i]); return y; };
-function peak(sr, f, q, gain) { // boosts one resonance
+export const ring = (x, f) => { const y = new Float32Array(x.length); for (let pass = 0; pass < 2; pass++) for (let i = 0; i < x.length; i++) y[i] = f(x[i]); return y; };
+export function peak(sr, f, q, gain) { // boosts one resonance
   const A = 10 ** (gain / 40), w = (2 * Math.PI * f) / sr, al = Math.sin(w) / (2 * q), c = Math.cos(w), a0 = 1 + al / A; let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
   const b0 = (1 + al * A) / a0, b1 = (-2 * c) / a0, b2 = (1 - al * A) / a0, a2 = (1 - al / A) / a0;
   return (x) => { const y = b0 * x + b1 * x1 + b2 * x2 - b1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
 }
-const low = (sr, f) => { const k = 1 - Math.exp((-2 * Math.PI * f) / sr); let y = 0; return (x) => (y += (x - y) * k); };
-const high = (sr, f) => { const l = low(sr, f); return (x) => x - l(x); };
+export const low = (sr, f) => { const k = 1 - Math.exp((-2 * Math.PI * f) / sr); let y = 0; return (x) => (y += (x - y) * k); };
+export const high = (sr, f) => { const l = low(sr, f); return (x) => x - l(x); };
 function pipe(sr, seconds, back, damp) { // pressure wave bouncing between the valve and the open end
   const n = Math.max(2, Math.round(seconds * sr)), b = new Float32Array(n), l = low(sr, damp); let i = 0;
   return (x) => { const y = x + l(b[i]) * back; b[i] = y; i = (i + 1) % n; return y; };

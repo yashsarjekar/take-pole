@@ -16,7 +16,7 @@ export const badgeOf = (g) => board(256, 96, (x) => { const t = dressing(g); x.c
 export const suited = (g) => { const f = faceOf(g); return { ...f, suit: g.avatar && g.ownAvatar !== false ? f.suit : TEAMS[g.team].trio.slice(0, 2) }; };
 
 const CUT = OUT + 0.9, LIFT = CUT + 3.6; // to the podium, and up go the trophies
-export const LENGTH = LIFT + 7;
+export const LENGTH = LIFT + 7, CEREMONY = { cut: CUT, lift: LIFT };
 // top: up to three race entries in finishing order. fleet: builds the cars.
 export function makeCeremony(scene, fleet, top) {
   const base = Math.round((PIT.first + PIT.length / 2 + 6) / T.ds), root = new THREE.Group(), origin = at(base, PIT.box + 0.2), right = V(T.tx[base], 0, T.ty[base]), away = V(-T.ty[base], 0, T.tx[base]);

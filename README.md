@@ -63,6 +63,7 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 - `shared/circuits.js` lists the circuits. Monza's surroundings come from map data; the others have real road shape and width, but `public/scenery.js` places their stands, trees and buildings. They are flat apart from Suzuka's bridge.
 - To add a circuit: put its data in `shared/tracks/`, add a line to `shared/circuits.js`, and run `npm test`.
 - `public/engine.js` computes the engine, crash and tyre sounds with maths; there are no recordings. `public/audio.js` mixes them.
+- `public/ambient.js` computes everything around the car the same way: grandstands, rain, spray, wheel guns, the podium. It runs in a worker, so the picture never waits for it. `surround()` in `public/main.js` decides what is heard; `test/sound.test.js` measures the sounds.
 
 ## Difficulty
 - Driving help (Full / Some / None) blends the player's inputs with the racing line in `shared/assist.js`. It runs before inputs are recorded, so laps are verified exactly the same way.
