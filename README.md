@@ -9,6 +9,7 @@ A browser racing game on real circuit layouts (Monza, Silverstone, Spa, Suzuka, 
     npm run stats:live   # the same for the game on the web (needs the Railway login)
     npm run backup       # save the live players' records in backups/ on this computer (never in GitHub)
     npm run shade        # after changing the shape of a car: remake public/shade.json
+    npm run body         # after changing tools/body.mjs or public/skeleton.js: remake public/body.bin, the body all people share
     npm test
 
 Needs PostgreSQL running, with an empty database called `takepole` (`createdb takepole`). Another address: `DATABASE_URL=postgresql://...`. `DB=some-file.json` uses a plain file instead, for quick tests. The first start copies an existing `data/db.json` into Postgres once and leaves the file alone.

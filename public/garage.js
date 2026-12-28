@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SKINS, HAIR, HAIRC, OWN_HAIR, OWN_HAIRC, BEARD, HELMET, PAINT, FINISH, cleanAvatar, cleanCar } from '/shared/look.js';
 import { TEAMS, BRANDS } from './brands.js';
 import { buildCar, copyShade } from './car.js';
-import { buildPerson, POSES, blend } from './people.js';
+import { buildPerson, POSES, alive } from './people.js';
 import { dressing } from './fleet.js';
 import { badgeOf } from './ceremony.js';
 import { pickFace, faceSrc } from './face.js';
@@ -54,7 +54,7 @@ export function makeGarage(renderer, env, model, discard) {
     draw(dt, now, picture) {
       if (drag == null) { spin += dt * 0.12; close -= dt; if (close <= 0) turn *= Math.exp(-dt * 1.5); } wave += dt; near += ((tab === 'driver' && close > 0 && !draft.lid ? 1 : 0) - near) * Math.min(1, dt * 4); table.rotation.y = spin; const w = innerWidth, h = innerHeight, wide = w > 900; zoom += ((tab === 'driver' ? 1 : 0) - zoom) * Math.min(1, dt * 4);
       cam.aspect = w / h; at.set(0.6 - 0.2 * zoom, 1.5 + 0.12 * zoom, 8.6 - 3.0 * zoom); to.set(0.25 + 0.15 * zoom, 0.6 + 0.38 * zoom, 0.3 + 1.7 * zoom); if (w / h < 1.2) at.z += 3.4 - 1.6 * zoom; at.lerp(HEAD.set(0.5, 1.74, w / h < 1.2 ? 4.3 : 3.55), near); to.lerp(HEAD.set(0.42, 1.68, 2.15), near); cam.position.copy(at); cam.lookAt(to); if (wide) cam.setViewOffset(w, h, w * 0.15, 0, w, h); else cam.setViewOffset(w, h, 0, h * 0.2, w, h); cam.updateProjectionMatrix();
-      if (man) { const b = Math.sin(wave * 1.6) * 0.02; man.pose(blend(POSES.stand, wave % 9 > 6.6 && near < 0.3 ? POSES.fist : POSES.stand, 1), 1 - Math.exp(-dt * 6)); man.spine.rotation.x = b; man.neck.rotation.y = Math.sin(wave * 0.7) * 0.25 * (1 - near * 0.7); man.group.rotation.y = -Math.PI / 2 + 0.25 + turn; }
+      if (man) { man.pose(wave % 9 > 6.6 && near < 0.3 ? POSES.fist : POSES.stand, 1 - Math.exp(-dt * 6)); alive(man, wave, dt * 6 * (1 - near * 0.5)); man.group.rotation.y = -Math.PI / 2 + 0.25 + turn; }
       if (car) car.update(dt, 0, Math.sin(now * 0.0006) * 0.5, 0, false); picture.still(scene, cam, (now % 1000) / 1000);
     },
   };

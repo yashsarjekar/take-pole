@@ -24,9 +24,9 @@ export class MotionBlur extends Pass {
       }` }));
   }
   cut() { this.prev = null; }
-  render(renderer, write, read, dt) {
+  render(renderer, write, read, dt, tex = read.texture) {
     this.vp.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
-    this.u.tDiffuse.value = read.texture; this.u.tDepth.value = read.depthTexture;
+    this.u.tDiffuse.value = tex; this.u.tDepth.value = read.depthTexture;
     this.u.inv.value.copy(this.vp).invert(); this.u.last.value.copy(this.prev || this.vp);
     this.u.k.value = this.prev && dt > 0 ? Math.min(1.2, this.shutter / dt) : 0;
     (this.prev ||= new THREE.Matrix4()).copy(this.vp);
@@ -37,7 +37,7 @@ export class MotionBlur extends Pass {
 // Edges are smoothed once, in the first buffer only, and the glow is worked out at half size: that is most of the cost on a laptop.
 export class Picture {
   constructor(renderer, scene, camera) {
-    Object.assign(this, { renderer, scene, camera, seat: null, seatCam: null, lite: false, pr: 1, w: 4, h: 4 });
+    Object.assign(this, { renderer, scene, camera, seat: null, seatCam: null, light: null, wet: 0, lite: false, pr: 1, w: 4, h: 4 });
     this.raw = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2, depthTexture: new THREE.DepthTexture(4, 4) }); this.mid = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.blur = new MotionBlur(camera); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.1, 0.5, 3.5);
     this.u = { tDiffuse: { value: null }, t: { value: 0 }, px: { value: new THREE.Vector2() }, crisp: { value: 0 }, toneMappingExposure: { value: 1 } };
@@ -53,7 +53,7 @@ export class Picture {
         float l = dot(c, vec3(.2126,.7152,.0722)); c = mix(vec3(l), c, .92); c = mix(c, c * c * (3. - 2. * c), .28);
         c += mix(vec3(-.008,.002,.014), vec3(.016,.006,-.012), smoothstep(.1,.8,l)); c *= 1. - r * .5; c += (h(gl_FragCoord.xy) - .5) * .01; col = vec4(c, 1.); }` }));
   }
-  setSize(w, h, pr) { Object.assign(this, { w, h, pr }); const x = Math.floor(w * pr), y = Math.floor(h * pr); this.raw.setSize(x, y); this.mid.setSize(x, y); this.bloom.setSize(Math.ceil(x / 2), Math.ceil(y / 2)); this.u.px.value.set(1 / x, 1 / y); }
+  setSize(w, h, pr) { Object.assign(this, { w, h, pr }); const x = Math.floor(w * pr), y = Math.floor(h * pr); this.raw.setSize(x, y); this.mid.setSize(x, y); this.light?.setSize(x, y); this.bloom.setSize(Math.ceil(x / 2), Math.ceil(y / 2)); this.u.px.value.set(1 / x, 1 / y); }
   // lite: for computers that are still slow at the smallest size
   setLite(on) { if (this.lite === on) return; this.lite = on; this.raw.samples = on ? 0 : 2; this.raw.dispose(); }
   finish(tex, now, crisp) { const r = this.renderer; this.u.tDiffuse.value = tex; this.u.t.value = now; this.u.crisp.value = crisp; this.u.toneMappingExposure.value = r.toneMappingExposure; r.setRenderTarget(null); this.end.render(r); }
@@ -61,7 +61,7 @@ export class Picture {
     const r = this.renderer; r.setRenderTarget(this.raw); r.render(this.scene, this.camera);
     // The cockpit gets its own slice of depth right in front of the world, so it never clips into the track and the blur can tell it apart
     if (this.seat) { const a = r.autoClear, g = r.getContext(); r.autoClear = false; g.depthRange(0, 0.09); r.render(this.seat, this.seatCam); g.depthRange(0, 1); r.autoClear = a; }
-    this.blur.render(r, this.mid, this.raw, dt); if (!this.lite) this.bloom.render(r, null, this.mid, dt, false); this.finish(this.mid.texture, now, this.pr < devicePixelRatio ? 0.34 : 0.2);
+    this.blur.render(r, this.mid, this.raw, dt, this.light && !this.lite ? this.light.render(this.raw, this.wet, (performance.now() / 1000) % 1000) : undefined); if (!this.lite) this.bloom.render(r, null, this.mid, dt, false); this.finish(this.mid.texture, now, this.pr < devicePixelRatio ? 0.34 : 0.2);
   }
   // A scene without movement effects, such as the garage
   still(scene, cam, now) { const r = this.renderer; r.setRenderTarget(this.raw); r.render(scene, cam); this.finish(this.raw.texture, now, 0.2); }

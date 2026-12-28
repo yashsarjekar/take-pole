@@ -10,6 +10,7 @@
     "stats:live": "railway ssh --service take-pole node server/stats.mjs",
     "backup": "node tools/backup.mjs",
     "shade": "node tools/shade.mjs",
+    "body": "node tools/body.mjs",
     "train": "node train/teacher.js 540 && node train/compress.js 100",
     "test": "node --test test/*.test.js"
   },

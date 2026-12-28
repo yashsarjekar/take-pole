@@ -52,7 +52,7 @@ async function modules(url = '/main.js', seen = new Set()) {
 }
 async function load(file) {
   const s = await stat(file); if (!s.isFile()) throw new Error('not a file'); const tag = `"${s.size.toString(36)}-${Math.round(s.mtimeMs).toString(36)}"`, old = files.get(file); if (old?.tag === tag) return old;
-  let data = await readFile(file); if (file.endsWith('.html')) { let text = data.toString().replaceAll('{{site}}', SITE); if (text.includes('{{modules}}')) text = text.replace('{{modules}}', [...await modules()].map((u) => `<link rel="modulepreload" href="${u}">`).join('')); data = Buffer.from(text); } const zip = data.length > 1000 && /\.(html|m?js|css|json|svg|wasm)$/.test(file) ? await squeeze(data, { level: 6 }) : null, f = { tag, data, zip, br: null }; files.set(file, f);
+  let data = await readFile(file); if (file.endsWith('.html')) { let text = data.toString().replaceAll('{{site}}', SITE); if (text.includes('{{modules}}')) text = text.replace('{{modules}}', [...await modules()].map((u) => `<link rel="modulepreload" href="${u}">`).join('')); data = Buffer.from(text); } const zip = data.length > 1000 && /\.(html|m?js|css|json|svg|wasm|bin)$/.test(file) ? await squeeze(data, { level: 6 }) : null, f = { tag, data, zip, br: null }; files.set(file, f);
   if (zip && data.length < 3e6) squeezing = squeezing.then(async () => { f.br = await tight(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: data.length } }); }).catch(() => {}); // a fifth smaller, but slow to make: gzip is sent until it is there
   return f;
 }

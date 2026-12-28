@@ -58,7 +58,10 @@ export function growHead({ p, uv }, wrong = () => false) {
   // How far the forehead stands out from the plain skull shape: hair has to clear it
   let bulge = 1; for (let i = 0; i < N; i++) if (DEPTH[i] < 3 && p[i * 3 + 1] > eyes + 3.4) bulge = Math.max(bulge, Math.hypot((p[i * 3] - C[0]) / a, (p[i * 3 + 1] - C[1]) / up, (p[i * 3 + 2] - C[2]) / back)); bulge = Math.min(1.14, bulge);
   const ear = (i) => [x(at(i)[2] - 1.5), y((at(i)[1] + eyes) / 2 - 0.4), -at(i)[0] * S];
-  const frame = { C, a, up, down, back, eyes }, put = (q, i, o) => { o[i] = x(q[i + 2]); o[i + 1] = y(q[i + 1]); o[i + 2] = -q[i] * S; };
+  const rim = RIM.map((i) => { const d = at(i).map((v, k) => v - C[k]), l = Math.hypot(...d); return [Math.atan2(d[1], d[0]), Math.acos(d[2] / l), l]; }).sort((q, r) => q[0] - r[0]);
+  // How far the grown skull is from its centre in a direction, or 0 where the face itself is: hair must stay outside it
+  const skull = (x, y, z) => { const ph = Math.atan2(y, x), th = Math.acos(clamp(z, -1, 1)); let i = rim.findIndex((q) => q[0] > ph); if (i < 0) i = 0; const B = rim[i], A = rim[(i + n - 1) % n], span = (B[0] - A[0] + Math.PI * 2) % (Math.PI * 2) || 1, k = ((ph - A[0] + Math.PI * 2) % (Math.PI * 2)) / span, th0 = A[1] + (B[1] - A[1]) * k, l = A[2] + (B[2] - A[2]) * k, t = (th - th0) / (Math.PI - th0); if (t < -0.05) return 0; const e = 1 / Math.hypot(x / a, y / (y > 0 ? up : down), z / back), f = clamp(t * 2.4, 0, 1); return l + (e - l) * f * f * (3 - 2 * f); };
+  const frame = { C, a, up, down, back, eyes, skull }, put = (q, i, o) => { o[i] = x(q[i + 2]); o[i + 1] = y(q[i + 1]); o[i + 2] = -q[i] * S; };
   return { frame, put, geo: g, ears: [ear(454), ear(234)], cap: { at: [x(C[2]), y(C[1]), -C[0] * S], r: [back * S * bulge, up * S, a * S * bulge], old: [MID[0], MID[1], 0], oldR: [0.1, 0.128, 0.084] } };
 }
 const ready = new Map();
@@ -70,10 +73,10 @@ export function headFrom(src) {
     const img = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), c = canvas(img.width, img.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); img.close(); const { uv } = shape, px = g.getImageData(0, 0, c.width, c.height).data, look = (l, r) => average(px, c.width, c.height, l.map((i) => [uv[i * 2], uv[i * 2 + 1], r])), skin = look([50, 280, 151], 5), [sr, sg, sb] = skin, sum = sr + sg + sb + 1;
     // Near the edge the photo may show the wall, an ear or a collar instead of skin. Skin in shade keeps its hue, so compare hue rather than brightness
     const wrong = (i) => { const q = look([i], 4), n = q[0] + q[1] + q[2] + 1; return n > 90 && Math.hypot(q[0] / n - sr / sum, q[1] / n - sg / sum) > 0.05; };
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const head = growHead(shape, wrong), style = shape.hair && growHair(shape.hair, shape, head.frame); return { ...head, map, hair: style && { colour: shape.hair.tones[1].reduce((t, v) => t * 256 + v, 0), mesh: (tint) => hairMesh(style, head.put, map, tint) }, skin: (Math.round(sr) << 16) | (Math.round(sg) << 8) | Math.round(sb) };
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; const head = growHead(shape, wrong), style = shape.hair && growHair(shape.hair, shape, head.frame); return { ...head, p: shape.p, map, hair: style && { colour: shape.hair.tones[1].reduce((t, v) => t * 256 + v, 0), mesh: (tint) => hairMesh(style, head.put, map, tint) }, skin: (Math.round(sr) << 16) | (Math.round(sg) << 8) | Math.round(sb) };
   })(); ready.set(src, job); job.catch(() => ready.delete(src)); return job;
 }
 // The photo in the middle of the face, melting into plain skin towards the edge
 export function faceMaterial(map, skin) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.6 }), c = new THREE.Color(skin); m.onBeforeCompile = (s) => { s.uniforms.skinC = { value: c }; s.vertexShader = 'attribute float real; varying float vReal;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvReal = real;'); s.fragmentShader = 'uniform vec3 skinC; varying float vReal;\n' + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = mix(skinC, texture2D(map, vMapUv).rgb, smoothstep(0., 1., vReal));'); }; m.customProgramCacheKey = () => 'photo-face'; return m;
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.55 }), c = (m.userData.skin = new THREE.Color(skin)); m.onBeforeCompile = (s) => { s.uniforms.skinC = { value: c }; s.vertexShader = 'attribute float real; varying float vReal;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvReal = real;'); s.fragmentShader = 'uniform vec3 skinC; varying float vReal;\n' + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = mix(skinC, texture2D(map, vMapUv).rgb, smoothstep(0., 1., vReal));'); }; m.customProgramCacheKey = () => 'photo-face'; return m;
 }

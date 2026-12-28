@@ -35,13 +35,14 @@ function fit(p, uv) {
   const c = a / d, s = -b / d; return (X, Y) => { X -= m[2]; Y -= m[3]; return [(m[0] + c * X - s * Y) / W, -(m[1] + s * X + c * Y) / H]; }; // head, in centimetres, to portrait
 }
 // shape: the head's points. f: where growHead put the skull. Gives the shell in head centimetres, ready to be placed like the head itself
-export function growHair({ tones, curl, grid }, { p, uv }, f) {
+export const GRID = { W, H, GW, GH, U0, V0, US, VS };
+export function growHair({ tones, curl, grid }, { p, uv }, f, fine = 1) {
   const toUV = fit(p, uv), { C, a, up, down, back, eyes } = f, know = Float32Array.from(grid, (v) => v / 14);
   // Above the edge of the photo we cannot know: carry the nearest known row upwards, a little narrower each time
   for (let i = 0; i < GW; i++) for (let j = GH - 1; j >= 0; j--) if (grid[j * GW + i] === 15) know[j * GW + i] = j > GH * 0.35 ? 0 : know[(j + 1) * GW + i] * 0.93;
   const cover = (x, y) => { const [u, v] = toUV(x, y), s = ((u - U0) / US) * GW - 0.5, t = ((v - V0) / VS) * GH - 0.5, i = Math.floor(s), j = Math.floor(t), q = (k, l) => (k < 0 || l < 0 || k >= GW || l >= GH ? 0 : know[l * GW + k]); return mix(mix(q(i, j), q(i + 1, j), s - i), mix(q(i, j + 1), q(i + 1, j + 1), s - i), t - j); };
   // How far the hair reaches from the middle of the head, in every direction seen from the front
-  const NT = 120, NP = 56, reach = new Float32Array(NT), low = [eyes + 1.5, eyes + 1.5]; for (let i = 0; i < NT; i++) { const t = (i / NT) * Math.PI * 2, x = Math.sin(t), y = Math.cos(t); let r = 0, gap = 0; for (let d = 4; d < 34; d += 0.2) { if (cover(C[0] + x * d, C[1] + y * d) > 0.5) { r = d; gap = 0; } else if (r && (gap += 0.2) > 1.6) break; } reach[i] = r; }
+  const NT = Math.round(120 * fine), NP = Math.round(56 * fine), reach = new Float32Array(NT), low = [eyes + 1.5, eyes + 1.5]; for (let i = 0; i < NT; i++) { const t = (i / NT) * Math.PI * 2, x = Math.sin(t), y = Math.cos(t); let r = 0, gap = 0; for (let d = 4; d < 34; d += 0.2) { if (cover(C[0] + x * d, C[1] + y * d) > 0.5) { r = d; gap = 0; } else if (r && (gap += 0.2) > 1.6) break; } reach[i] = r; }
   for (const s of [0, 1]) for (let y = eyes + 3; y > eyes - 30; y -= 0.4) { let hit = false; for (let x = a * 0.72; x < a * 2.1; x += 0.35) if (cover(C[0] + (s ? x : -x), y) > 0.5) { hit = true; break; } if (hit) low[s] = Math.min(low[s], y); else if (y < low[s] - 2) break; } // where it ends on each side
   const wide = [a * 1.12, a * 1.12]; for (const s of [0, 1]) for (let y = eyes; y > low[s]; y -= 0.6) for (let x = a * 1.9; x > wide[s]; x -= 0.3) if (cover(C[0] + (s ? x : -x), y) > 0.5) wide[s] = x;
   const long = eyes - Math.min(...low) > 6.5, nape = eyes - 6, skull = (x, y) => 1 / Math.hypot(x / a, y / (y > 0 ? up : down)); let R = new Float32Array(NT), high = 0, hn = 0;
@@ -52,13 +53,14 @@ export function growHair({ tones, curl, grid }, { p, uv }, f) {
   for (let j = 0; j <= NP; j++) for (let i = 0; i < NT; i++) {
     const t = (i / NT) * Math.PI * 2, q = (j / NP) * Math.PI, st = Math.sin(t), ct = Math.cos(t), sq = Math.sin(q), cq = Math.cos(q), Zf = 8.8; let r = 1 / Math.hypot(sq / R[i], cq / (cq > 0 ? Zf : Zb));
     if (cq > -0.1) { let w = 0, l = 0; for (const [x, y, z, d] of face) { const k = x * st * sq + y * ct * sq + z * cq; if (k > 0.965) { const e = Math.exp((k - 1) * 220); w += e; l += e * d; } } if (w > 1e-4) r = Math.max(r, l / w + 0.25); } // over the forehead it lies on the real face
+    if (ct > -0.3 || cq < 0) r = Math.max(r, f.skull(st * sq, ct * sq, cq) + 0.35 + (curl > 0.25 ? curl * 0.75 : 0)); // and never inside the skull
     if (curl > 0.25) r += curl * 0.55 * (Math.sin(st * sq * 19 + 3 * ct) * Math.sin(ct * sq * 23 + cq * 7) + Math.sin(cq * 21 + st * 8) * 0.6); else { const w = Math.atan2(st * sq, cq); r += (0.07 * Math.sin(w * 23 + ct * sq * 2) + 0.05 * Math.sin(w * 41 - ct * sq * 5)) * Math.hypot(st * sq, cq); } // locks fall from the crown
     const x = C[0] + st * sq * r, y = C[1] + ct * sq * r; let z = C[2] + cq * r; if (y < eyes - 7) z = mix(z, Math.min(z, C[2] + 2.5), smooth(eyes - 7, eyes - 12, y));
     const pull = 1 - 0.07 * smooth(0.5, 1, sq), m = toUV(C[0] + (x - C[0]) * pull, C[1] + (y - C[1]) * pull), front = 1 - smooth(-0.05, -0.32, cq), side = low[x > C[0] ? 1 : 0], edge = mix(Math.min(side, eyes + 3), long ? Math.min(...low) + hash(i) * 0.8 : nape + hash(i) * 0.3, smooth(-0.1, -0.7, cq));
     pos.push(x, y, z); spot.push((m[0] - U0) / US, (m[1] - V0) / VS); kind.push(front, clamp((y - edge) / 1.2, -1, 1)); keep.push(mix(clamp((y - edge) / 1.2, -1, 1), (cover(C[0] + (x - C[0]) * pull, C[1] + (y - C[1]) * pull) - 0.5) * 2, front));
   }
   for (let j = 0; j < NP; j++) for (let i = 0; i < NT; i++) { const k = (i + 1) % NT, A = j * NT + i, B = j * NT + k, D = A + NT, E = B + NT; for (const q of [[A, D, B], [B, D, E]]) if (Math.max(...q.map((n) => keep[n])) > -0.05) idx.push(...q); }
-  return { pos, spot, kind, idx, know, tones, curl };
+  return { pos, spot, kind, keep, idx, know, tones, curl };
 }
 // photo: the portrait as a texture. tint: a colour picked by hand instead of the photo's
 export function hairMesh(h, place, photo, tint = null) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { played, reached, waited } from './count.js';
 import { Picture, makeParticles } from './fx.js';
+import { Light } from './light.js';
 import { TRACK as T, PIT } from '/shared/track.js';
 import { CIRCUITS } from '/shared/circuits.js';
 import { RESPAWN, PITTING, TYRES, WEATHER, nextTyre, wetness, callIt, order, metres, boxAt, canPit } from '/shared/race.js';
@@ -47,10 +48,13 @@ const early = { drivers: fetch('/models/drivers.json').then((r) => r.json()), st
 const [geo, photos] = await Promise.all([T.id === 'monza' ? fetch('surroundings.json').then((r) => r.json()) : scenery(T), loadPhotos(), loadShade()]);
 const breathe = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); requestAnimationFrame(() => c.port2.postMessage(0)); setTimeout(r, 80); }); // lets the page draw and answer a tap between two heavy steps
 await breathe();
-const world = buildWorld(scene, renderer, geo, photos); await breathe();
-const picture = new Picture(renderer, scene, camera), blur = picture.blur;
+const small3d = matchMedia('(pointer: coarse)').matches; // phones and tablets get lighter versions of the clouds and reflections, and no bounced light
+const world = buildWorld(scene, renderer, geo, photos, small3d); await breathe();
+const picture = new Picture(renderer, scene, camera), blur = picture.blur; const light = (picture.light = new Light(renderer, camera, world.sunDir, small3d));
 let pit, me3, myTeam = '', inSeat = false; const seatCam = picture.seatCam = new THREE.PerspectiveCamera(62, 1, 0.03, 20);
 let quality = Math.min(devicePixelRatio, 1.5), lift = quality; let gap = 0; const least = Math.min(1, devicePixelRatio * 0.8); // lift: the most we will try to climb back to
+// The shadow picture moves in whole dots only, so the edges of shadows stand still while you drive
+const across = new THREE.Vector3(-world.sunDir.z, 0, world.sunDir.x).normalize(), along = new THREE.Vector3().crossVectors(world.sunDir, across), dot = 104 / 2048, steady = (p) => { const a = p.dot(across), b = p.dot(along); p.addScaledVector(across, Math.round(a / dot) * dot - a).addScaledVector(along, Math.round(b / dot) * dot - b); };
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(quality); renderer.setSize(w, h, false); picture.setSize(w, h, quality); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const ghost3 = buildCar({ ghost: true }); scene.add(ghost3.group);
@@ -591,9 +595,9 @@ function frame(now) {
   if (!inSeat && !free && !(mode === 'menu' && shot === 1)) camera.position.y += up;
   if (shakeT > 0.01) { const k = shakeT * shakeT * 0.09; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; camera.rotateZ((Math.random() - 0.5) * k * 0.5); shakeT *= Math.exp(-dt * 4.5); }
   fovS += (fov - fovS) * (mode === 'menu' ? 1 : Math.min(1, dt * 5)); camera.fov = fovS; camera.updateProjectionMatrix();
-  if (mode === 'podium' || (watching() && tvOut.kind !== 'onboard')) world.sun.target.position.copy(mode === 'podium' ? camera.position : filmPos).setY(0); else world.sun.target.position.set(x + dirx * 22, 0, y + diry * 22); world.sun.position.copy(world.sun.target.position).addScaledVector(world.sunDir, 200);
+  if (mode === 'podium' || (watching() && tvOut.kind !== 'onboard')) world.sun.target.position.copy(mode === 'podium' ? camera.position : filmPos).setY(0); else world.sun.target.position.set(x + dirx * 22, 0, y + diry * 22); steady(world.sun.target.position); world.sun.position.copy(world.sun.target.position).addScaledVector(world.sunDir, 200);
   if (frames % 15 === 0) world.cull(camera.position, 750);
-  world.weather(race ? wetness(race.rules, race.tick, T) : 0, camera.position, dt);
+  picture.wet = race ? wetness(race.rules, race.tick, T) : 0; world.weather(picture.wet, camera.position, dt); world.clouds.update(dt, picture.wet);
   if (mode !== 'count' && mode !== 'pause' && mode !== 'podium') {
     const wx = dirx * v, wz = diry * v, back = (o, s) => [x - dirx * o - diry * s, y - diry * o + dirx * s], R = Math.random;
     for (const s of [-0.8, 0.8]) {
@@ -624,6 +628,7 @@ function frame(now) {
   if (frames % 120 === 0 && mode !== 'menu' && document.visibilityState === 'visible') {
     const avg = took / 120;
     if (trial && avg > trial.avg * 0.93) { quality = trial.quality; hold = frames + 1800; trial = null; resize(); }
+    else if (slowFrames > 15 && light.bounce > 0 && frames > 240) light.bounce = 0; // the bounced light goes before the sharpness does
     else if (slowFrames > 15 && quality > least && frames > hold) { trial = { avg, quality }; lift = quality * 0.93; quality = Math.max(least, quality * 0.82); resize(); }
     else if (slowFrames > 40 && !picture.lite && quality <= least) picture.setLite(true);
     else { trial = null; if (slowFrames < 3 && frames % 600 === 0 && quality < lift) { quality = Math.min(lift, quality * 1.12); resize(); } }
@@ -644,6 +649,6 @@ async function warmUp() {
 }
 if (!new URLSearchParams(location.search).has('cold')) await warmUp();
 window.TP_GO = enter; reached('ready'); waited(performance.now()); enter();
-crews.prepare(breathe).then(() => sharpen(photos, breathe)); // what can wait until now
-window.__tp = { scene, made, get show() { return show; }, soloRace, follow, setView, setMulti, get director() { return director; }, get garage() { return garage; }, fleet, skip(n) { for (let k = 0; k < n && race; k++) race.t0 -= 1000 / TICK * 11, race.advance(performance.now(), raceInput, () => {}); }, get pit() { return pit; }, camera, audio, get race() { return race; }, get room() { return room; }, get voice() { return voice; }, get speakers() { return speakers; }, renderer, picture, get sim() { return sim; }, get mode() { return mode; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, quality }) };
+crews.prepare(breathe).then(() => light.compile()).then(() => world.clouds.compile()).then(breathe).then(() => world.greyDay()).then(breathe).then(() => flagMan.make()).then(() => sharpen(photos, breathe)); // what can wait until now
+window.__tp = { scene, made, world, light, get show() { return show; }, soloRace, follow, setView, setMulti, get director() { return director; }, get garage() { return garage; }, fleet, skip(n) { for (let k = 0; k < n && race; k++) race.t0 -= 1000 / TICK * 11, race.advance(performance.now(), raceInput, () => {}); }, get pit() { return pit; }, camera, audio, get race() { return race; }, get room() { return room; }, get voice() { return voice; }, get speakers() { return speakers; }, renderer, picture, get sim() { return sim; }, get mode() { return mode; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, quality }) };
 requestAnimationFrame(frame); requestAnimationFrame(() => (window.TP_SHOWN = performance.now()));

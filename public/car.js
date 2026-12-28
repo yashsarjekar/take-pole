@@ -92,12 +92,58 @@ export function helmetArt(g, W, H, kind, [a, b, c]) {
 }
 const helmets = new Map();
 export function helmetTex(kind, cols) { const key = kind + ':' + cols; let t = helmets.get(key); if (!t) { const c = document.createElement('canvas'); c.width = 512; c.height = 256; helmetArt(c.getContext('2d'), 512, 256, kind, cols); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.shared = true; helmets.set(key, t); } return t; }
-// Sidewall ring for one tyre compound: name of the maker and a band, in the compound's colour
-const walls = new Map();
-export function sidewall(col) { let t = walls.get(col); if (!t) { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.translate(256, 256); g.fillStyle = g.strokeStyle = hexOf(col); g.lineWidth = 13; g.beginPath(); g.arc(0, 0, 186, 0, 7); g.stroke(); g.font = '900 38px Arial, sans-serif'; g.textAlign = 'center'; for (const o of [0, Math.PI]) [...'TAVROSK'].forEach((ch, i) => { g.save(); g.rotate(o + (i - 3) * 0.155); g.fillText(ch, 0, -210); g.restore(); }); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.shared = true; walls.set(col, t); } return t; }
+// Painted marks on the side of one tyre compound: the maker's name twice, joined by a thin band, all in the compound's colour
+const walls = new Map(), WIDE = 0.36, PHONE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+export function sidewall(col) { let t = walls.get(col); if (!t) { const S = PHONE ? 512 : 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.scale(S / 1024, S / 1024); g.translate(512, 512); g.fillStyle = g.strokeStyle = hexOf(col); g.textAlign = 'center';
+  g.lineWidth = 17; for (const o of [0, Math.PI]) { g.beginPath(); g.arc(0, 0, 440, o - Math.PI / 2 + 0.52, o + Math.PI / 2 - 0.52); g.stroke(); }
+  g.font = '900 italic 58px Arial, sans-serif'; for (const o of [0, Math.PI]) [...'TAVROSK'].forEach((ch, i) => { g.save(); g.rotate(o + (i - 3) * 0.118); g.fillText(ch, 0, -420); g.restore(); });
+  g.fillStyle = '#a9a9a6'; g.font = '700 21px Arial, sans-serif'; for (const o of [Math.PI / 2, -Math.PI / 2]) [...'RACING ONLY · 18 INCH'].forEach((ch, i) => { g.save(); g.rotate(o + (i - 10) * 0.043); g.fillText(ch, 0, -386); g.restore(); });
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.shared = true; walls.set(col, t); } return t; }
+// The rubber, shared by every tyre: colour, relief and shine. Across: once round half the tyre. Up: inner side, tread, outer side, and a plain strip
+// at the top (v above 0.97) for parts of a wheel that are not rubber. SIDE is where the side ends and the tread begins.
+const SIDE = 0.27, FILL = 0.96; let rubber = null;
+export function rubberMaps() {
+  if (rubber) return rubber; const W = PHONE ? 512 : 1024, H = W / 2, hgt = new Float32Array(W * H), col = new Uint8ClampedArray(W * H * 4), nor = new Uint8ClampedArray(W * H * 4), rou = new Uint8ClampedArray(W * H * 4); let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647, k = W / 1024;
+  const line = Float32Array.from({ length: H }, () => rnd()), grain = Float32Array.from({ length: 64 }, () => rnd() * 6.28), low = (x, y) => Math.sin(x * 6.2832 * 3 + y * 9) * 0.5 + Math.sin(x * 6.2832 * 7 - y * 23) * 0.3 + Math.sin(x * 6.2832 * 2 + y * 41) * 0.2;
+  const blobs = new Float32Array(W * H); for (let n = 0; n < 900; n++) { const edge = rnd() < 0.7, v = edge ? (rnd() < 0.5 ? SIDE + rnd() * 0.05 : 1 - SIDE - rnd() * 0.05) : SIDE + rnd() * (1 - 2 * SIDE), x0 = rnd() * W, y0 = v * FILL * H, r = (1 + rnd() * 2.4) * k, l = 1 + rnd() * 2.5, R = Math.ceil(r * l); for (let y = -Math.ceil(r); y <= r; y++) for (let x = -R; x <= R; x++) { const d = Math.hypot(x / l, y) / r; if (d < 1) { const i = (Math.round(y0 + y) * W) + ((Math.round(x0 + x) + W) % W); if (i >= 0 && i < W * H) blobs[i] = Math.max(blobs[i], 1 - d * d); } } } // bits of rubber picked up from the road
+  for (let y = 0; y < H; y++) { const v = y / H / FILL, e = Math.min(v, 1 - v), t = Math.min(1, Math.max(0, (e - SIDE + 0.03) / 0.06)), w = v * 40; for (let x = 0; x < W; x++) { const i = y * W + x, j = i * 4, u = x / W, n = rnd();
+    if (v > 1) { col[j] = col[j + 1] = col[j + 2] = 255; hgt[i] = 0; rou[j + 1] = 150; } else {
+      const L = low(u, v), rip = Math.sin(v * 420 + Math.sin(u * 6.2832 * 9 + grain[w | 0] * 0.25) * 2.2 + L * 2), tear = Math.max(0, Math.sin(u * 6.2832 * 61 + Math.sin(v * 70) * 1.6 + grain[(w * 1.6 | 0) % 64]) - 0.35);
+      const tread = 0.5 + line[y] * 0.28 + rip * 0.1 + tear * 0.42 + n * 0.25 + blobs[i] * 1.6, s = e / SIDE, rib = (Math.abs(s - 0.16) < 0.018 || Math.abs(s - 0.235) < 0.018 || Math.abs(s - 0.9) < 0.02 ? 0.9 : 0) + (s > 0.93 && s < 1 ? 0.35 * (Math.sin(u * 6.2832 * 90) > 0 ? 1 : 0) : 0), side = 0.5 + rib + n * 0.07;
+      hgt[i] = side + (tread - side) * t; const lt = 60 + line[y] * 9 + L * 5 + tear * 7 + n * 8 - blobs[i] * 22, ls = 41 + L * 2 + n * 4 + rib * 5, l = ls + (lt - ls) * t; col[j] = l * 1.015; col[j + 1] = l; col[j + 2] = l * 0.985; rou[j + 1] = 158 + (218 - 158) * t + (n - 0.5) * 16 - blobs[i] * 45 * t; } col[j + 3] = rou[j + 3] = 255; } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, j = i * 4, dx = hgt[y * W + ((x + 1) % W)] - hgt[y * W + ((x + W - 1) % W)], dy = hgt[Math.min(H - 1, y + 1) * W + x] - hgt[Math.max(0, y - 1) * W + x], f = y / H > FILL - 0.004 ? 0 : 0.38, a = -dx * f, b = -dy * f, l = 1 / Math.hypot(a, b, 1); nor[j] = (a * l * 0.5 + 0.5) * 255; nor[j + 1] = (b * l * 0.5 + 0.5) * 255; nor[j + 2] = (l * 0.5 + 0.5) * 255; nor[j + 3] = 255; }
+  const tex = (d, srgb) => { const t = new THREE.DataTexture(new Uint8Array(d.buffer), W, H); t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.userData.shared = true; t.needsUpdate = true; return t; };
+  return (rubber = { map: tex(col, true), normalMap: tex(nor), roughnessMap: tex(rou) });
+}
+export const WHEELS = [[1.75, 0.84, 0.31], [1.75, -0.84, 0.31], [-1.6, 0.82, 0.39], [-1.6, -0.82, 0.39]]; // x, z, width
+// Outline of a tyre from its inner bead to its outer bead: bulging sides, round shoulders and a slightly domed tread. [radius, z, v]
+function outline(w, n) {
+  const h = w / 2, half = [[0.236, h - 0.026], [0.243, h - 0.012], [0.262, h - 0.002], [0.285, h + 0.003], [0.306, h + 0.001], [0.324, h - 0.006], [0.339, h - 0.018], [0.35, h - 0.036], [0.3565, h - 0.062], [0.359, h * 0.45]], P = [...half.map(([r, z]) => [r, -z]), [0.36, 0], ...half.slice().reverse()];
+  const pts = new THREE.SplineCurve(P.map((p) => new THREE.Vector2(...p))).getSpacedPoints(n), len = [0]; for (let i = 1; i <= n; i++) len.push(len[i - 1] + pts[i].distanceTo(pts[i - 1])); const L = len[n], s0 = 0.128;
+  return pts.map((p, i) => { const s = Math.min(len[i], L - len[i]), e = s < s0 ? (SIDE * s) / s0 : SIDE + ((s - s0) / (L / 2 - s0)) * (0.5 - SIDE); return [p.x, p.y, (len[i] <= L / 2 ? e : 1 - e) * FILL]; });
+}
+const turned = (pts, seg) => new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(p[0], p[1])), seg).rotateX(Math.PI / 2);
+function tyreShape(w, seg, n) { const o = outline(w, n), g = turned(o, seg), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, o[i % (n + 1)][2]); return g; }
+// The painted marks follow the bulge of the side, a hair above the rubber
+export function markShape(w, side, seg = 56) {
+  const o = outline(w, 40).filter((p) => p[1] > 0 && p[0] > 0.255 && p[0] < 0.352).map(([r, z]) => [r, z + 0.0012]), g = turned(o, seg), P = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, P.getX(i) / WIDE / 2 + 0.5, P.getY(i) / WIDE / 2 + 0.5);
+  return side < 0 ? g.rotateY(Math.PI) : g;
+}
+// Forged wheel, drawn with its outer face towards +z: deep barrel, lip, ten curved spokes and a hub
+function rimShape(w, seg, fine) {
+  const h = w / 2, list = [turned([[0.24, h - 0.016], [0.236, h - 0.008], [0.23, h - 0.007], [0.225, h - 0.012], [0.221, h - 0.026], [0.213, h - 0.05], [0.209, 0], [0.209, -h + 0.02]], seg), turned([[0.056, h - 0.13], [0.054, h - 0.082], [0.047, h - 0.07], [0, h - 0.068]].map(([r, z]) => [r, z]), 16)];
+  const secs = [[0.04, h - 0.088, 0.017, 0.013], [0.09, h - 0.083, 0.0115, 0.011], [0.15, h - 0.068, 0.0095, 0.0095], [0.195, h - 0.045, 0.011, 0.0095], [0.219, h - 0.03, 0.019, 0.01]], use = fine ? secs : [secs[0], secs[2], secs[4]], m = fine ? 6 : 3;
+  const pos = [], idx = []; for (const [r, z, a, b] of use) for (let j = 0; j < m; j++) { const t = ((j + 0.5) / m) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); pos.push(r, Math.sign(c) * Math.abs(c) ** 0.7 * a, z + Math.sign(s) * Math.abs(s) ** 0.7 * b); }
+  for (let i = 0; i < use.length - 1; i++) for (let j = 0; j < m; j++) { const a = i * m + j, b = i * m + ((j + 1) % m); idx.push(a, b, a + m, b, b + m, a + m); }
+  const spoke = new THREE.BufferGeometry(); spoke.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); spoke.setIndex(idx); spoke.computeVertexNormals(); { const N = spoke.attributes.normal, P = spoke.attributes.position; let out = 0; for (let i = 0; i < N.count; i++) out += N.getY(i) * P.getY(i); if (out < 0) { spoke.setIndex(idx.map((_, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]])); spoke.computeVertexNormals(); } }
+  for (let k = 0; k < 10; k++) list.push(spoke.clone().rotateZ((k * Math.PI) / 5)); return join(list);
+}
+// Soft shadow under a car, darkest where the tyres touch the road
+export function underTex() { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'); g.filter = 'blur(26px)'; g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(60, 60, 392, 136); g.filter = 'blur(6px)'; g.fillStyle = 'rgba(0,0,0,.85)'; for (const [x, z, w] of WHEELS) g.fillRect(((x + 3.2 - 0.14) / 6.4) * 512, ((z + 1.35 - w / 2) / 2.7) * 256, (0.28 / 6.4) * 512, (w / 2.7) * 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
+let coarseNow = false;
 export function buildCar({ team = TEAMS[0], ghost = false, tint = 0x49b6ff, detail = 1, coarse = false } = {}) {
-  if (coarse) { SEG = 10; SMOOTH = 2; try { return buildCar({ team, detail }); } finally { SEG = 32; SMOOTH = 5; } }
+  if (coarse) { SEG = 10; SMOOTH = 2; coarseNow = true; try { return buildCar({ team, detail }); } finally { SEG = 32; SMOOTH = 5; coarseNow = false; } }
   const car = new THREE.Group(), [main, , accent] = team.trio;
   const gm = ghost && new THREE.MeshStandardMaterial({ color: tint, emissive: tint, emissiveIntensity: 0.45, transparent: true, opacity: 0.32, depthWrite: false, roughness: 0.4 });
   const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
@@ -150,23 +196,20 @@ export function buildCar({ team = TEAMS[0], ghost = false, tint = 0x49b6ff, deta
   put(join(arms), carbon);
 
   // Wheels
-  const wheels = [], tyreM = mat({ color: 0x17171a, roughness: 0.88 }), rimM = mat({ color: team.rim ?? 0x2a2d33, roughness: 0.28, metalness: 0.9 }), bandM = tag(mat({ color: 0xe23a2a, roughness: 0.7 }), 'band'), wallM = ghost ? null : tag(sharp(new THREE.MeshStandardMaterial({ map: sidewall(0xe8352b), alphaTest: 0.5, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 })), 'band');
-  const discM = ghost ? gm : new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xff3a00, emissiveIntensity: 0 }); if (!ghost) sharp(discM);
-  for (const [x, z, w] of [[1.75, 0.84, 0.31], [1.75, -0.84, 0.31], [-1.6, 0.82, 0.39], [-1.6, -0.82, 0.39]]) {
-    const s = Math.sign(z), hub = new THREE.Group(), spin = new THREE.Group(), h = w / 2, R = 0.36; spin.userData.spin = true; // turning parts get one even shade
-    const prof = [[0.235, -h + 0.02], [0.3, -h], [R - 0.02, -h + 0.02], [R, -h + 0.06], [R, h - 0.06], [R - 0.02, h - 0.02], [0.3, h], [0.235, h - 0.02]].map((p) => new THREE.Vector2(...p));
-    put(new THREE.LatheGeometry(prof, 40).rotateX(Math.PI / 2), tyreM, spin);
-    put(new THREE.TorusGeometry(0.3, 0.012, 6, 44).translate(0, 0, s * (h + 0.001)), bandM, spin);
-    if (!ghost) { // Sidewall lettering and a scrubbed tread
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.352, 40), wallM); if (s < 0) ring.rotation.y = Math.PI; ring.position.z = s * (h + 0.0025); spin.add(ring);
-      const tread = cv(256, 64, (g) => { g.fillStyle = '#1b1b1d'; g.fillRect(0, 0, 256, 64); for (let i = 0; i < 1500; i++) { const l = 18 + Math.random() * 34; g.fillStyle = `rgba(${l},${l},${l},.6)`; g.fillRect(Math.random() * 256, Math.random() * 64, 1 + Math.random() * 7, 1); } }); tread.wrapS = THREE.RepeatWrapping; tread.repeat.set(4, 1);
-      put(new THREE.CylinderGeometry(R + 0.0015, R + 0.0015, w - 0.13, 48, 1, true).rotateX(Math.PI / 2), sharp(new THREE.MeshStandardMaterial({ map: tread, roughness: 0.82 })), spin);
-    }
-    const spokes = [new THREE.CylinderGeometry(0.236, 0.236, w * 0.86, 28, 1, true).rotateX(Math.PI / 2), new THREE.CylinderGeometry(0.05, 0.05, 0.05, 12).rotateX(Math.PI / 2).translate(0, 0, s * h * 0.75)];
-    for (let k = 0; k < 9; k++) spokes.push(new THREE.BoxGeometry(0.2, 0.03, 0.025).translate(0.13, 0, s * h * 0.7).rotateZ((k * Math.PI * 2) / 9));
-    put(join(spokes), rimM, spin);
-    put(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 24).rotateX(Math.PI / 2).translate(0, 0, s * h * 0.35), discM, spin);
-    if (!ghost) { put(new THREE.CylinderGeometry(0.214, 0.225, 0.05, 32).rotateX(Math.PI / 2).translate(0, 0, -s * h * 0.62), carbon, hub); put(join([box(0.2, 0.13, 0.05, 0.05, 0.02, -s * (h * 0.62 + 0.04)), new THREE.TorusGeometry(0.205, 0.008, 6, 32).translate(0, 0, -s * (h * 0.62 + 0.024))]), carbon, hub); } // brake drum closes the inner face
+  const wheels = [], fine = !coarseNow, tyreM = ghost ? gm : sharp(new THREE.MeshStandardMaterial({ color: 0xffffff, ...rubberMaps() })), rimM = mat({ color: team.rim ?? 0x2a2d33, roughness: 0.3, metalness: 0.75 }), wallM = ghost ? null : tag(sharp(new THREE.MeshStandardMaterial({ map: sidewall(0xe8352b), alphaTest: 0.4, roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -2 })), 'band');
+  if (!ghost) tyreM.userData.rubber = true;
+  const drumM = mat({ color: 0x1b1c1f, roughness: 0.55, metalness: 0.2 }), nutM = [0xc0182c, 0x1f55c4].map((k) => mat({ color: k, roughness: 0.3, metalness: 0.7 }));
+  const discM = ghost ? gm : new THREE.MeshStandardMaterial({ color: 0x3a3836, roughness: 0.6, emissive: 0xff3a00, emissiveIntensity: 0 }); if (!ghost) sharp(discM);
+  for (const [x, z, w] of WHEELS) {
+    const s = Math.sign(z), hub = new THREE.Group(), spin = new THREE.Group(), h = w / 2, R = 0.36, out = (g) => (s < 0 ? g.rotateY(Math.PI) : g); spin.userData.spin = true; // turning parts get one even shade
+    put(tyreShape(w, fine ? 52 : 14, fine ? 20 : 8), tyreM, spin);
+    if (!ghost) { const ring = new THREE.Mesh(markShape(w, s), wallM); spin.add(ring); }
+    put(out(rimShape(w, fine ? 32 : 10, fine)), rimM, spin);
+    put(out(join([new THREE.CylinderGeometry(0.027, 0.031, 0.034, 6).rotateX(Math.PI / 2).translate(0, 0, h - 0.052)])), nutM[s > 0 ? 0 : 1], spin);
+    put(out(new THREE.RingGeometry(0.1, 0.168, fine ? 28 : 10).translate(0, 0, h - 0.118)), discM, spin);
+    if (!ghost) { // the brake drum stands still behind the spokes and closes the inner face
+      put(join([out(turned([[0.206, -h + 0.05], [0.206, h - 0.15], [0.198, h - 0.135], [0.1, h - 0.128], [0, h - 0.128]], fine ? 28 : 10)), out(new THREE.CylinderGeometry(0.214, 0.225, 0.05, fine ? 28 : 10).rotateX(Math.PI / 2).translate(0, 0, -h * 0.62))]), drumM, hub);
+      put(join([box(0.2, 0.13, 0.05, 0.05, 0.02, -s * (h * 0.62 + 0.04)), new THREE.TorusGeometry(0.205, 0.008, 6, 32).translate(0, 0, -s * (h * 0.62 + 0.024))]), carbon, hub); }
     hub.position.set(x, R, z); hub.add(spin); car.add(hub); wheels.push({ hub, spin, front: x > 0 });
   }
   const tail = put(new THREE.BoxGeometry(0.03, 0.1, 0.07).translate(-2.4, 0.34, 0), ghost ? gm : sharp(new THREE.MeshStandardMaterial({ color: 0x300505, emissive: 0xff2010, emissiveIntensity: 1 })));
@@ -179,11 +222,11 @@ export function buildCar({ team = TEAMS[0], ghost = false, tint = 0x49b6ff, deta
     put(join([box(0.13, 0.055, 0.22, -0.36, 1.05, 0), box(0.05, 0.1, 0.03, -0.38, 0.99, 0)]), mat({ color: 0xffd21a, roughness: 0.4 }));
     put(join([new THREE.CylinderGeometry(0.055, 0.065, 0.3, 16, 1, true).rotateZ(Math.PI / 2).translate(-2.42, 0.47, 0)]), mat({ color: 0x5b4a3e, metalness: 1, roughness: 0.35, side: THREE.DoubleSide }));
     // Soft contact shadow
-    const cs = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, map: cv(256, 128, (g) => { g.filter = 'blur(13px)'; g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(30, 30, 196, 68); }) })); cs.position.y = 0.022; cs.material.userData.part = 'shadow'; car.add(cs);
+    const cs = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, map: underTex() })); cs.position.y = 0.022; cs.material.userData.part = 'shadow'; car.add(cs);
   }
   return {
     group: car, wheels, helmet,
-    setTyre(col) { if (!ghost) { bandM.color.set(col); wallM.map = sidewall(col); } },
+    setTyre(col) { if (!ghost) { wallM.map = sidewall(col); } },
     inside(on) { for (const o of outside) o.visible = !on; if (nose) nose.visible = on; },
     update(dt, v, steer, brake, boost) {
       for (const w of wheels) { w.spin.rotation.z -= (v / 0.36) * dt; if (w.front) w.hub.rotation.y = -steer * 0.3; }
