@@ -8,3 +8,5 @@ models/warm.json
 .claude/
 # Players' records: never in the public repository
 backups/
+# The copy for itch.io, made by npm run itch
+build/

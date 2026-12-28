@@ -17,9 +17,10 @@ if (!daily.length) console.log('Nothing counted yet.'); else {
   const show = (name, l) => row(D, name, sum(l, 'visits'), sum(l, 'people'), sum(l, 'fresh'), sum(l, 'practice'), sum(l, 'grid') + sum(l, 'alone'), sum(l, 'friends'), sum(l, 'challenge'), sum(l, 'reaction'), `+${sum(l, 'joined')} -${sum(l, 'left')}`);
   for (const d of daily.slice(-30)) show(d[0], [d]); show('All', daily);
   const F = [12, 13, 16, 16, 18, 14, 13], part = (l, k, of) => { const a = sum(l, k), b = sum(l, of); return b ? `${a} (${Math.round((a / b) * 100)}%)` : String(a); }, had = daily.filter(([, d]) => 'ready' in d);
-  if (had.length) { console.log('\nWHERE PEOPLE LEAVE (each step as a share of the visits to the game)'); row(F, 'Day', 'Opened', 'Game loaded', 'Began driving', 'Finished a lap', 'On a phone', 'No 3D'); const line = (name, l) => row(F, name, sum(l, 'page:/'), ...['ready', 'began', 'onelap', 'touch', 'no3d'].map((k) => part(l, k, 'page:/'))); for (const d of had.slice(-14)) line(d[0], [d]); line('All', had);
+  for (const [, d] of daily) d.opened = n(d['page:/']) + n(d['page:itch']); // on the site and on itch.io
+  if (had.length) { console.log('\nWHERE PEOPLE LEAVE (each step as a share of the visits to the game)'); row(F, 'Day', 'Opened', 'Game loaded', 'Began driving', 'Finished a lap', 'On a phone', 'No 3D'); const line = (name, l) => row(F, name, sum(l, 'opened'), ...['ready', 'began', 'onelap', 'touch', 'no3d'].map((k) => part(l, k, 'opened'))); for (const d of had.slice(-14)) line(d[0], [d]); line('All', had);
     const w = ['wait3', 'wait6', 'wait12', 'wait99'], all = w.reduce((t, k) => t + sum(had, k), 0); console.log(`Waiting for the game to load: ${['under 3 s', '3 to 6 s', '6 to 12 s', 'longer'].map((t, i) => `${t} ${all ? Math.round((sum(had, w[i]) / all) * 100) : 0}%`).join(', ')}`); }
-  console.log('\nPAGES'); const pages = {}; for (const [, d] of daily) for (const [k, v] of Object.entries(d)) if (k.startsWith('page:')) pages[k.slice(5)] = n(pages[k.slice(5)]) + v; for (const [k, v] of Object.entries(pages).sort((a, b) => b[1] - a[1])) row(W, k === '/' ? '/ (the game)' : k, v);
+  console.log('\nPAGES'); const pages = {}; for (const [, d] of daily) for (const [k, v] of Object.entries(d)) if (k.startsWith('page:')) pages[k.slice(5)] = n(pages[k.slice(5)]) + v; for (const [k, v] of Object.entries(pages).sort((a, b) => b[1] - a[1])) row(W, k === '/' ? '/ (the game)' : k === 'itch' ? 'itch.io (the game)' : k, v);
 }
 
 console.log('\nNEW PLAYERS, BY THE DAY THEY FIRST CAME');

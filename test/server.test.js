@@ -1,6 +1,7 @@
 // Full journey over real HTTP on a throwaway database.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,4 +35,16 @@ test('sign up, qualify, challenge; attacks are refused', async (t) => {
   const page = await (await fetch(U + '/')).text(), listed = [...page.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]); assert.ok(listed.length > 30 && listed.includes('/main.js') && listed.includes('/three/three.core.js') && ['/clouds.js', '/light.js', '/body.js', '/skeleton.js', '/climb.js', '/portrait.js'].every((f) => listed.includes(f)) && !page.includes('{{'), 'the page lists the program files'); assert.ok(page.indexOf('type="importmap"') > 0 && page.indexOf('type="importmap"') < page.indexOf('rel="modulepreload"'), 'the import map comes first, or the game cannot start when files are already cached');
   for (const u of [...listed, '/start.jpg', '/shade.json', '/body.bin', ...['asphalt', 'asphalt-n', 'asphalt-r', 'grass', 'grass-n', 'grass-r'].map((n) => `/textures/small/${n}.jpg`)]) assert.equal((await fetch(U + u)).status, 200, u);
   for (const what of ['ready', 'began', 'onelap', 'wait3']) assert.equal((await post('played', { what }))[0], 200); assert.equal((await post('played', { what: 'anything' }))[0], 400);
+});
+test('the copy on itch.io may use the server, other sites may not', async (t) => {
+  const P = 4196, u = `http://127.0.0.1:${P}`, p = spawn(process.execPath, ['server/server.js'], { cwd: ROOT, env: { ...process.env, PORT: P, DB: path.join(mkdtempSync(path.join(tmpdir(), 'tp-')), 'db.json') } }); t.after(() => p.kill());
+  await new Promise((ok, no) => { p.stdout.once('data', ok); p.stderr.on('data', (d) => no(new Error(String(d)))); });
+  const ask = (origin, method = 'GET', at = '/api/state') => fetch(u + at, { method, headers: { origin }, signal: AbortSignal.timeout(5000) });
+  const socket = (origin) => new Promise((ok) => { const r = http.request(u + '/race', { headers: { origin, connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' } }); r.on('upgrade', (m, s) => { s.destroy(); ok(101); }); r.on('response', (m) => { m.resume(); ok(m.statusCode); }); r.on('error', () => ok(0)); r.end(); });
+  for (const good of ['https://html-classic.itch.zone', 'https://html.itch.zone']) {
+    assert.equal((await ask(good)).headers.get('access-control-allow-origin'), good); const pre = await ask(good, 'OPTIONS', '/api/practice'); assert.equal(pre.status, 204); assert.match(pre.headers.get('access-control-allow-headers'), /x-token/); assert.equal(await socket(good), 101);
+    assert.equal((await ask(good, 'GET', '/')).headers.get('access-control-allow-origin'), null, 'only the game server part is shared');
+  }
+  for (const bad of ['https://evil.com', 'https://itch.zone.evil.com', 'https://evil.com/.itch.zone', 'http://html.itch.zone', 'https://evilitch.zone', 'null']) { assert.equal((await ask(bad)).headers.get('access-control-allow-origin'), null, bad); assert.equal((await ask(bad, 'OPTIONS')).status, 404, bad); assert.equal(await socket(bad), 400, bad); }
+  const seen = await fetch(u + '/api/visit', { method: 'POST', body: JSON.stringify({ page: 'itch', opened: true }) }); assert.equal(seen.status, 200);
 });

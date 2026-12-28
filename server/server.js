@@ -34,6 +34,8 @@ const track = (id) => { if (id != null && !CIRCUITS.some((c) => c.id === id)) th
 // Pages people can find with a search engine. The address of the site is written into them: SITE if set, otherwise the domain Railway has for this service
 const PAGES = { '/': 'index.html', '/f1-reaction-test': 'pages/reaction.html', '/race-with-friends': 'pages/friends.html', '/racing-words': 'pages/words.html', '/circuits': 'pages/circuits.html' };
 const SITE = (process.env.SITE || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : `http://localhost:${PORT}`)).replace(/\/+$/, '');
+// The copy of the game on itch.io (tools/itch.mjs) runs on their address and plays on this server. PARTNERS adds more addresses, for tests.
+const PARTNERS = (process.env.PARTNERS || '').split(',').filter(Boolean), partner = (origin) => !!origin && (/^https:\/\/[a-z0-9-]+\.itch\.zone$/.test(origin) || PARTNERS.includes(origin));
 const TEXTS = {
   '/robots.txt': ['text/plain; charset=utf-8', `User-agent: *\nAllow: /api/state\nDisallow: /api/\n\nSitemap: ${SITE}/sitemap.xml\n`],
   '/sitemap.xml': ['application/xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.keys(PAGES).map((p) => `  <url><loc>${SITE}${p}</loc></url>`).join('\n')}\n</urlset>\n`],
@@ -87,7 +89,7 @@ const POST = {
   '/api/face': [10, (t, b) => game.setFace(t, b.data ?? null)],
   '/api/practice': [30, async (t, b) => game.practice(t, lapBytes(b.data), await track(b.track))],
   '/api/count': [60, (t, b) => game.count(b.what, String(b.day))],
-  '/api/visit': [60, (t, b) => { if (!Object.hasOwn(PAGES, b.page)) throw new GameError('Nothing to count'); return game.visit(b.page, b); }],
+  '/api/visit': [60, (t, b) => { if (b.page !== 'itch' && !Object.hasOwn(PAGES, b.page)) throw new GameError('Nothing to count'); return game.visit(b.page, b); }],
   '/api/played': [60, (t, b) => game.played(b.what)],
   '/api/attempt': [20, (t) => game.startAttempt(t)],
   '/api/challenge': [20, (t, b) => game.finishAttempt(t, b.attempt, lapBytes(b.data))],
@@ -96,9 +98,11 @@ const server = http.createServer(async (req, res) => {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   try {
     const url = new URL(req.url, 'http://x'), p = url.pathname, token = req.headers['x-token'], ip = addressOf(req);
+    if (p.startsWith('/api/') && partner(req.headers.origin)) { res.setHeader('access-control-allow-origin', req.headers.origin); res.setHeader('vary', 'origin'); } // log-ins travel in a header, never in cookies, so this gives another site nothing it could misuse
     if (p === '/health') return send(200, { ok: true });
     if (!game) { if (p.startsWith('/api/')) throw new GameError('The game is restarting. Try again in a moment', 503); res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '3' }); return res.end('<!doctype html><meta http-equiv="refresh" content="3"><title>Take Pole</title><p>Take Pole is starting. This page will open by itself.'); }
     if (p.startsWith('/api/')) {
+      if (req.method === 'OPTIONS' && partner(req.headers.origin)) { res.writeHead(204, { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'x-token, content-type', 'access-control-max-age': '7200' }); return res.end(); }
       if (req.method === 'POST' && Object.hasOwn(POST, p)) {
         const [max, fn] = POST[p]; limit(ip, p, max);
         const out = await fn(token, await body(req)); await game.saved(); return send(200, out); // answered only once it is safely stored
@@ -130,7 +134,7 @@ const links = new Map(); // open connections per address
 server.on('upgrade', (req, sock, head) => {
   const ip = addressOf(req), n = links.get(ip) || 0;
   if (req.url !== '/race' || n >= 24 || !rooms) return void sock.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
-  const ws = acceptSocket(req, sock, head, HOSTED && req.headers['x-forwarded-host']); if (!ws) return;
+  const ws = acceptSocket(req, sock, head, HOSTED && req.headers['x-forwarded-host'], partner); if (!ws) return;
   links.set(ip, n + 1); sock.on('close', () => { const k = links.get(ip) - 1; k > 0 ? links.set(ip, k) : links.delete(ip); }); rooms.connect(ws);
 });
 // Opens the records once the address is taken. On a web host the new version starts while the old one still runs and holds the records,

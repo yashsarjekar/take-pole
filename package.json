@@ -11,6 +11,7 @@
     "backup": "node tools/backup.mjs",
     "shade": "node tools/shade.mjs",
     "body": "node tools/body.mjs",
+    "itch": "node tools/itch.mjs",
     "train": "node train/teacher.js 540 && node train/compress.js 100",
     "test": "node --test test/*.test.js"
   },

@@ -2,9 +2,10 @@
 import { createHash } from 'node:crypto';
 const MAX = 8192;
 // host: the address players typed, when a proxy in front may have changed the Host header
-export function acceptSocket(req, sock, head, host) {
+// partner(origin): other sites that may show the game
+export function acceptSocket(req, sock, head, host, partner) {
   const key = req.headers['sec-websocket-key'], origin = req.headers.origin;
-  let same = false; try { same = !origin || [req.headers.host, host].includes(new URL(origin).host); } catch { /* bad origin */ }
+  let same = false; try { same = !origin || !!partner?.(origin) || [req.headers.host, host].includes(new URL(origin).host); } catch { /* bad origin */ }
   if (!same || !key || req.headers['sec-websocket-version'] !== '13' || String(req.headers.upgrade).toLowerCase() !== 'websocket') { sock.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); return null; }
   sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + '\r\n\r\n');
   sock.setNoDelay(true); sock.setTimeout(0);
