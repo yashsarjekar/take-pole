@@ -1,10 +1,11 @@
 // Turns the Poly Haven (CC0) downloads into small files for the game.
+// The road, walls, roofs and bark come from tools/prepare-buildings.mjs.
 // usage: node tools/prepare-textures.mjs <folder with the 2k downloads>      (needs macOS `sips`)
 import { readFileSync, writeFileSync, unlinkSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 const src = process.argv[2], out = 'public/textures', sips = (...a) => execFileSync('sips', a, { stdio: 'ignore' });
-for (const [f, to, size, q] of [['asphalt_02_diff', 'asphalt', 1024, 72], ['asphalt_02_nor_gl', 'asphalt-n', 1024, 78], ['asphalt_02_rough', 'asphalt-r', 512, 70], ['leafy_grass_diff', 'grass', 1024, 72], ['leafy_grass_nor_gl', 'grass-n', 1024, 72], ['leafy_grass_rough', 'grass-r', 512, 70]])
+for (const [f, to, size, q] of [['leafy_grass_diff', 'grass', 1024, 72], ['leafy_grass_nor_gl', 'grass-n', 1024, 72], ['leafy_grass_rough', 'grass-r', 512, 70]])
   sips('-Z', String(size), '-s', 'format', 'jpeg', '-s', 'formatOptions', String(q), path.join(src, f + '_2k.jpg'), '--out', `${out}/${to}.jpg`);
 
 // ---- sky: decode Radiance RGBE, find the sun, keep the upper half ----

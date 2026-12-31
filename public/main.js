@@ -16,7 +16,7 @@ import { makeDriver, dequantize } from '/shared/policy.js';
 import { makeAssist, LEVELS } from '/shared/assist.js';
 import { buildWorld, loadPhotos, sharpen, at } from './world.js';
 import { buildCar, bakeShade, copyShade, loadShade, made } from './car.js';
-import { buildCockpit, EYE } from './cockpit.js';
+import { buildCockpit, loadDriver, EYE } from './cockpit.js';
 import { makeAudio, gearFor, revsFor } from './audio.js';
 import { makeFleet, dressing } from './fleet.js';
 import { makeCrews, makeFlag } from './people.js';
@@ -25,6 +25,7 @@ import { makeGarage } from './garage.js';
 import { VIEWS, aim, place as placeCam, shotSpace, Director, Inset } from './tv.js';
 import { Tower, Telemetry, dataScreen, phone, tyreCard, caption, hideCaption, colourOf } from './broadcast.js';
 import { makeRadio } from './radio.js';
+import { corners } from './corners.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (ms) => { const m = Math.floor(ms / 60000), s = ((ms % 60000) / 1000).toFixed(3).padStart(6, '0'); return `${m}:${s}`; };
@@ -62,10 +63,10 @@ const ghost3 = buildCar({ ghost: true }); scene.add(ghost3.group);
 function dress(g) {
   const look = dressing({ box: 0, ...g }), key = JSON.stringify([look, g.ownAvatar && g.avatar]); if (key === myTeam) return; myTeam = key; const old = me3, team = { ...look }; if (old) scene.remove(old.group);
   me3 = buildCar({ team }); scene.add(me3.group); old ? copyShade(old.group, me3.group) : bakeShade(renderer, me3.group, 'near'); if (old) discard(old.group);
-  const cab = pit; pit = buildCockpit(scene.environment, world.sunDir, team, g.ownAvatar ? g.avatar : null); if (inSeat) picture.seat = pit.scene; if (cab) { discard(cab.scene); cab.rt.dispose(); }
-  pit.update(0.016, 100, { steer: 0, vx: 0, off: false }, { side: 0, fwd: 0 }, { rpm: 0.45, kmh: 0, gear: 1, lap: '', ers: 1, pedal: 0 }); bakeShade(renderer, pit.root, 'seat', { views: 40, half: 0.95, centre: [0.25, 0.7, 0], lift: 0.004, bias: 0.0009, floor: 0.3 }); inSeat = null;
+  const cab = pit; pit = buildCockpit(scene.environment, world.sunDir, team, g.ownAvatar ? g.avatar : null, photos.cab, small3d); if (inSeat) picture.seat = pit.scene; if (cab) { discard(cab.scene); cab.rt.dispose(); }
+  pit.update(0.016, 100, { steer: 0, vx: 0, off: false }, { side: 0, fwd: 0 }, { rpm: 0.45, kmh: 0, gear: 1, lap: '', ers: 1, pedal: 0 }); bakeShade(renderer, pit.root, 'seat', { views: 40, half: 0.95, centre: [0.25, 0.7, 0], lift: 0.004, bias: 0.0009, floor: 0.3 }); pit.wear(); inSeat = null;
 }
-function discard(root) { root.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [].concat(o.material)) { if (!m.map?.userData.shared) m.map?.dispose(); m.prints?.forEach((t) => t.dispose()); m.dispose(); } }); }
+function discard(root) { root.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [].concat(o.material)) { if (!m.map?.userData.shared) m.map?.dispose(); m.emissiveMap?.dispose(); m.prints?.forEach((t) => t.dispose()); m.dispose(); } }); }
 // Your saved look: from your account, or from this device if you are not logged in
 const localLook = () => { try { return JSON.parse(localStorage.look || 'null'); } catch { return null; } };
 function mine() { const l = me ? { avatar: me.avatar, car: me.car, own: me.ownAvatar } : { ...localLook() }, name = me?.name || 'You'; return { id: 'me', name, avatar: cleanAvatar(l.avatar, me ? name : 'YOU'), ownAvatar: me ? !!l.own : !!l.avatar, face: me ? me.face : l.face || null, car: cleanCar(l.car), team: Math.max(0, Math.min(10, +localStorage.team || 0)) }; }
@@ -153,6 +154,7 @@ function readInput() {
   const pad = [...(navigator.getGamepads?.() || [])].find((p) => p && p.mapping === 'standard');
   let analog = false;
   if (pad) { const a = pad.axes[0]; if (Math.abs(a) > 0.08) { want = Math.sign(a) * ((Math.abs(a) - 0.08) / 0.92) ** 1.4; analog = true; } const g = pad.buttons[7].value, b = pad.buttons[6].value; if (b > 0.03) pedal = -b; else if (g > 0.03) pedal = g; if (pad.buttons[0].pressed) boost = 1; }
+  if (lesson) { if (want) learnt('lr'); if (pedal < 0) learnt('b'); else if (pedal > 0 && !isTouch) learnt('g'); if (boost) learnt('e'); }
   // Keyboard steering ramps in, and returns to centre faster
   if (analog) steerS = want; else { const r = (want === 0 || want * steerS < 0 ? 7 : 3.4) / TICK; steerS += Math.max(-r, Math.min(r, want - steerS)); }
   const [s, p] = assist(sim, steerS, pedal, help());
@@ -188,7 +190,7 @@ function draw() {
   $('join').hidden = !!me; $('acct').hidden = !me; if (me) { $('setpw').textContent = me.locked ? 'Change password' : 'Set a password'; $('logout').hidden = !me.locked; $('setmail').textContent = me.email ? 'Change email' : 'Add email'; }
   $('codeF').hidden = !me; $('invite').hidden = !!me || !raceCode(); $('invite').textContent = 'You have been invited to a race. Log in or create an account to join.';
   const home = T.id === 'monza', tb = me?.bests[T.id];
-  { const o = settings(); $('gridSay').textContent = `${o.size} cars, ${o.laps} lap${o.laps === 1 ? '' : 's'}`; } $('tracks').hidden = CIRCUITS.length < 2; radios($('tracks'), 'track', CIRCUITS.map((c) => [c.id, c.name]), T.id, goTrack);
+  { const o = settings(); $('gridSay').textContent = !localStorage.raced ? 'One lap alone first' : `${o.size} cars, ${o.laps} lap${o.laps === 1 ? '' : 's'}`; } $('tracks').hidden = CIRCUITS.length < 2; radios($('tracks'), 'track', CIRCUITS.map((c) => [c.id, c.name]), T.id, goTrack);
   const s = $('status'), b = (t) => Object.assign(document.createElement('b'), { textContent: t });
   if (!me) s.textContent = 'An account keeps your records and lets you race friends.';
   else if (!me.locked) s.replaceChildren(b(me.name), ', set a password so you can log in on any device and never lose your record.');
@@ -243,7 +245,7 @@ async function startRun(challenge) {
     if (challenge) { att = await api('attempt', {}); }
     ghost = g; run = { challenge, attempt: att?.attempt, bytes: new Uint8Array(MAX_TICKS * 3), n: 0 };
   } catch (e) { await fail(e); return menu(); }
-  sim = newCar(); prev = snap(sim); drv = watch ? pilot() : null; cool = false; steerS = 0; assist = makeAssist(); ghostPtr = 0; acc = 0; camPos = null; shownCount = -1; blur.cut(); parts.clear();
+  turned = false; sim = newCar(); prev = snap(sim); drv = watch ? pilot() : null; cool = false; steerS = 0; assist = makeAssist(); ghostPtr = 0; acc = 0; camPos = null; shownCount = -1; blur.cut(); parts.clear();
   mode = 'count'; countEnd = performance.now() + 3000; if (!watch) reached('began');
   $('menu').hidden = true; $('hud').hidden = false; $('flag').hidden = true; $('delta').textContent = '';
   $('target').hidden = !ghost; if (ghost) { $('tName').textContent = ghost.name; $('tTime').textContent = fmt(ghost.ms); }
@@ -252,6 +254,7 @@ async function startRun(challenge) {
 function menu() { endRace(); $('setup').hidden = true; mode = 'menu'; keys.clear(); touch.clear(); $('hud').hidden = true; $('count').hidden = true; $('menu').hidden = false; ghost3.group.visible = false; demo(); refresh().catch(() => {}); }
 async function leave() {
   if (race && watching() && !net) return menu();
+  if (race?.first) { const a = await ask('Leave your first lap?', [['p', 'You can also go straight to a race against other cars.']], [['stay', 'Keep driving', true], ['race', 'Race other cars'], ['go', 'Menu']]); if (a === 'race') soloRace(false); else if (a === 'go') menu(); return; }
   if (race) { const a = await ask('Leave the race?', [['p', !net ? 'This race will not count.' : 'Your friends will carry on without you.']], [['stay', 'Keep driving', true], ['go', 'Leave']]); if (a === 'go') net ? quitRoom() : menu(); return; }
   if (mode === 'podium') return show?.skip();
   if (run?.challenge && !cool) { const m = mode; mode = 'pause'; const a = await ask('Give up this run?', [['p', 'This lap will not count. You can try again as often as you like.']], [['stay', 'Keep driving', true], ['go', 'Give up']]); if (a !== 'go') { mode = m; if (m === 'count') countEnd = performance.now() + 3000; return; } }
@@ -382,14 +385,14 @@ setInterval(() => {
 }, 120);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 function startRace(g) {
-  endRace(); $('setup').hidden = true; race = new LocalRace(g, T, net); const tv = race.me < 0; sim = race.car || race.cars[0]; prev = snap(sim); run = null; ghost = null; drv = null; cool = false; steerS = 0; assist = makeAssist(); camPos = null; shownCount = -1; blur.cut(); parts.clear();
+  endRace(); $('setup').hidden = true; race = new LocalRace(g, T, net); race.first = !!g.first; turned = false; const tv = race.me < 0; sim = race.car || race.cars[0]; prev = snap(sim); run = null; ghost = null; drv = null; cool = false; steerS = 0; assist = makeAssist(); camPos = null; shownCount = -1; blur.cut(); parts.clear();
   if (!tv) { reached('began'); const q = g.grid[g.slot]; dress(q); me3.setTyre(TYRES[sim.tyre].color); want = false; next = g.weather === 'rain' ? 4 : g.laps > 6 ? 2 : 1; } gearNow = 0; me3.group.visible = !tv;
   others = g.grid.map((d, i) => { if (i === g.slot) return null; const car = fleet.build(dressing(d)), tag = document.createElement('div'); tag.textContent = d.pace ? d.code : d.name; tag.style.borderColor = colourOf(d); $('tags').append(tag); scene.add(car.group); return { car, tag, tyre: -1 }; });
   race.tower = new Tower(race, (i) => { if (watching()) follow(i); }); race.tele = new Telemetry(); race.story = { pos: [], pit: [], wear: [], stop: [], last: false, rain: false, over: 0 }; race.rows = race.timing.rows(race.cars); for (const t of new Set(g.grid.map((d) => d.team))) soon(() => race && crews.warm(TEAMS[t]));
-  mode = 'race'; document.body.classList.add('racing'); document.body.classList.toggle('watching', tv); $('lobby').hidden = true; $('menu').hidden = true; $('hud').hidden = false; $('flag').hidden = true; $('delta').textContent = ''; $('target').hidden = true; $('tower').hidden = false; $('tyres').hidden = tv; $('tele').hidden = !tv; $('tvBar').hidden = !tv; $('mode').textContent = isTouch || tv ? '' : `P pit stop, Q choose tyres, I telemetry, R back on the track${net ? ', V microphone, T message' : ''}`; $('mic').hidden = !net; $('feed').hidden = !net; $('feed').firstElementChild.replaceChildren(); sayEnd(); micLook();
+  mode = 'race'; document.body.classList.add('racing'); document.body.classList.toggle('watching', tv); $('lobby').hidden = true; $('menu').hidden = true; $('hud').hidden = false; $('flag').hidden = true; $('delta').textContent = ''; $('target').hidden = true; $('tower').hidden = race.first; $('tyres').hidden = tv || race.first; $('tele').hidden = !tv; $('tvBar').hidden = !tv; $('mode').textContent = isTouch || tv ? '' : race.first ? 'R back on the track' : `P pit stop, Q choose tyres, I telemetry, R back on the track${net ? ', V microphone, T message' : ''}`; $('mic').hidden = !net; $('feed').hidden = !net; $('feed').firstElementChild.replaceChildren(); sayEnd(); micLook();
   if (tv) { tvKind = 'tv'; director = new Director(); director.car = race.rows[0].i; filmed = -1; tvLook(); }
 }
-function endRace() { document.body.classList.remove('racing', 'watching'); $('coach').hidden = true; if (!race) return; race = null; for (const o of others) if (o) { scene.remove(o.car.group); o.tag.remove(); } others = []; setMulti(false); hideCaption(); radio.stop(); crews.show([]); flagMan.update(false); me3.group.visible = true; me3.group.position.y = 0; me3.setTyre(0xe8352b); for (const k of ['tower', 'tyres', 'tele', 'tvBar', 'mic', 'feed', 'count', 'hud']) $(k).hidden = true; audio.rivals([], false); world.setLights(0); camera.clearViewOffset(); dress(mine()); }
+function endRace() { document.body.classList.remove('racing', 'watching'); coachOff(); if (!race) return; race = null; for (const o of others) if (o) { scene.remove(o.car.group); o.tag.remove(); } others = []; setMulti(false); hideCaption(); radio.stop(); crews.show([]); flagMan.update(false); me3.group.visible = true; me3.group.position.y = 0; me3.setTyre(0xe8352b); for (const k of ['tower', 'tyres', 'tele', 'tvBar', 'mic', 'feed', 'count', 'hud']) $(k).hidden = true; audio.rivals([], false); world.setLights(0); camera.clearViewOffset(); dress(mine()); }
 const soon = (f) => (window.requestIdleCallback || ((g) => setTimeout(g, 60)))(f);
 
 // ---------- racing the computer ----------
@@ -403,11 +406,32 @@ function openSetup() {
 function soloRace(tv) {
   const o = settings(), rules = { laps: o.laps, weather: o.weather }, you = mine(), seed = 1 + Math.floor(Math.random() * 1e6), grid = field(tv ? o.size : o.size - 1, tv ? [] : [you], o.pace, rules, seed); let slot = -1;
   if (!tv) { slot = Math.floor(o.size * 0.55); grid.splice(slot, 0, { ...you, code: you.avatar.code, box: you.team * 2, tyre: o.tyre, pace: 0 }); }
-  if (!tv) played('grid'); audio.start(); startRace({ grid, slot, laps: o.laps, weather: o.weather, in: 5200 });
+  const rookie = !tv && !localStorage.raced; if (!tv) { played('grid'); localStorage.raced = localStorage.taught = 1; } audio.start(); startRace({ grid, slot, laps: o.laps, weather: o.weather, in: 5200 }); if (rookie) coach();
 }
-// One tap from the menu or the start screen to the grid, with the settings used last. The first time, a line on the screen says how to drive
-function quickRace() { const o = settings(), rookie = !localStorage.raced; localStorage.raced = localStorage.taught = 1; soloRace(false); if (rookie) coach(); return o; }
-let coachT; function coach() { const c = $('coach'); clearTimeout(coachT); c.replaceChildren(...(isTouch ? ['The car speeds up by itself', '◀ ▶ to steer, Brake before corners', 'Boost on the straights'] : ['↑ to go, ↓ to brake', '← → to steer', 'Space for boost on the straights']).map((t) => Object.assign(document.createElement('span'), { textContent: t }))); c.hidden = false; coachT = setTimeout(() => (c.hidden = true), 15000); }
+// One tap from the menu or the start screen to the grid, with the settings used last. Somebody who has never raced here first gets one lap alone
+function quickRace() { localStorage.raced ? soloRace(false) : firstLap(); }
+function firstLap() {
+  const you = mine(); localStorage.taught = 1; played('first'); audio.start(); startRace({ first: true, grid: [{ ...you, code: you.avatar.code, box: you.team * 2, tyre: 0, pace: 0 }], slot: 0, laps: 1, weather: 'dry', in: 5200 }); coach('Your first lap: just you and the track');
+}
+async function firstOver() {
+  const ms = race.car.last, split = race.split, o = settings(); localStorage.raced = 1; endRace(); demo(); mode = 'menu';
+  const a = await ask('First lap done', [['p', fmt(ms), 'big num'], ...(split ? [['p', `Your first two corners took ${split} seconds.`]] : []), ['p', `Next: a race against ${o.size - 1} other cars, ${o.laps} lap${o.laps === 1 ? '' : 's'}.`]], [['race', `Race ${o.size - 1} cars`, true], ['again', 'One more lap alone'], ['menu', 'Menu']]);
+  a === 'race' ? soloRace(false) : a === 'again' ? firstLap() : menu();
+}
+// How to drive, on the screen while you drive. Each line stays until you have used that control, or until the second corner is behind you
+let lesson = null;
+function coach(title) {
+  const lines = isTouch ? [['auto', 'The car speeds up by itself'], ['lr', '◀ ▶ to steer'], ['b', 'Brake before corners'], ['e', 'Boost on the straights']] : [['g', '↑ to go'], ['lr', '← → to steer'], ['b', '↓ to brake before corners'], ['e', 'Space for boost on the straights']], line = (t) => Object.assign(document.createElement('span'), { textContent: t });
+  lesson = new Map(lines.map(([k, t]) => [k, line(t)])); $('coach').replaceChildren(...(title ? [Object.assign(document.createElement('b'), { textContent: title })] : []), ...lesson.values()); $('coach').hidden = false;
+}
+function learnt(k) { for (const q of [k, 'auto']) { const e = lesson?.get(q); if (!e) continue; lesson.delete(q); e.className = 'ok'; setTimeout(() => e.remove(), 900); } if (lesson && !lesson.size) { lesson = null; setTimeout(() => { if (!lesson) coachOff(); }, 900); } }
+function coachOff() { lesson = null; $('coach').hidden = true; }
+// The second corner: counted for the owner, and on a first lap worth a full boost
+const TURN2 = corners(T)[1]; let turned = false;
+function secondCorner(c) {
+  if (turned || watch || watching() || cool || !(mode === 'race' || mode === 'drive') || c.startT < 0 || (c.dist < TURN2 && !c.lap)) return; turned = true; reached('corner2'); if (race) coachOff();
+  if (race?.first) { race.split = ((c.tick - c.startT) / TICK).toFixed(1); c.ers = 1; audio.cheer(1); note(`Two corners in ${race.split} s. Full boost: hold ${isTouch ? 'Boost' : 'Space'}`); }
+}
 $('gridBtn').onclick = quickRace; $('setBtn').onclick = async () => { await teach(); openSetup(); }; $('setGo').onclick = () => soloRace(false); $('setWatch').onclick = () => soloRace(true); $('setOut').onclick = menu;
 let want = false, next = 1;
 const callPit = () => { if (race?.car && race.car.lap < race.laps - 1) want = !want; }, pickTyre = () => { next = (next + 1) % 5; };
@@ -436,7 +460,7 @@ function tvKey(code) { const n = /^Digit([1-6])$/.exec(code); if (n) setView(Obj
 $('tvPrev').onclick = () => hop(-1); $('tvNext').onclick = () => hop(1); $('tvMulti').onclick = () => { setMulti($('multi').hidden); $('tvMulti').blur(); }; $('tvRadio').onclick = () => { radio.toggle(); tvLook(); $('tvRadio').blur(); };
 // Follows what is happening, so the director and the team radio have something to react to
 function tellStory(now) {
-  const { cars, grid, rows, laps, story: S, rules } = race, tv = watching(), mineOnly = (i) => tv || i === race.me || Math.abs((rows.find((q) => q.i === i)?.pos || 99) - (rows.find((q) => q.i === race.me)?.pos || 0)) < 2, talk = (k, i, f) => mineOnly(i) && !(net && !grid[i].pace) && radio.say(k, i, grid[i], f, now);
+  const { cars, grid, rows, laps, story: S, rules } = race, tv = watching(), mineOnly = (i) => tv || i === race.me || Math.abs((rows.find((q) => q.i === i)?.pos || 99) - (rows.find((q) => q.i === race.me)?.pos || 0)) < 2, talk = (k, i, f) => !race.first && mineOnly(i) && !(net && !grid[i].pace) && radio.say(k, i, grid[i], f, now);
   for (const r of rows) { const { i } = r, c = cars[i], was = S.pos[i]; if (race.tick > 700 && was && r.pos < was && !c.pit && !c.fin) { const victim = rows[r.pos]; if (victim && !cars[victim.i].pit && r.pos < 15) { director.tell('pass', i, 3, `${grid[i].code} takes P${r.pos}`); if (r.pos < 11 || i === race.me) talk(Math.random() < 0.7 ? 'pass' : 'chase', i, { pos: r.pos, gap: Math.max(0.3, r.toNext || 0.8).toFixed(1) }); } } S.pos[i] = r.pos;
     if (c.pit && !S.pit[i]) { director.tell('pit', i, 5, `${grid[i].code} comes in`); talk('box', i, { tyre: TYRES[c.next].name }); } if (c.pit === 2 && !S.stop[i]) S.stop[i] = c.pitT / TICK; if (c.pit === 3 && S.pit[i] === 2) { talk('out', i, { stop: S.stop[i].toFixed(1) }); if (i === race.me) { want = false; note(`Stop: ${S.stop[i].toFixed(1)} seconds`); } S.stop[i] = 0; } S.pit[i] = c.pit; if (c.wear > 0.82 && !S.wear[i]) { S.wear[i] = 1; talk('worn', i); } if (c.wear < 0.1) S.wear[i] = 0; if (c.fin && !S['f' + i]) { S['f' + i] = 1; if (r.pos === 1) talk('win', i); else if (i === race.me || r.pos < 4) talk('end', i, { pos: r.pos }); } }
   if (race.me >= 0 && cars[race.me]?.lap > 0) { tally('lap'); reached('onelap'); }
@@ -480,7 +504,7 @@ const wheelInfo = { rpm: 0.45, kmh: 0, gear: 1, lap: '0:00.000', ers: 1, pedal: 
 let gearNow = 0;
 function hud(c) {
   const kmh = Math.round(Math.abs(c.vx) * 3.6), g = (gearNow = gearFor(c.vx, gearNow)), rpm = c.vx < 4 ? 0.12 + 0.6 * Math.max(0, c.pedal) : revsFor(c.vx, g, c.pedal);
-  Object.assign(wheelInfo, { rpm, kmh, gear: g, ers: c.ers, boost: c.boosting, pedal: c.pedal, kerb: Math.abs(c.lat) > T.hw[c.idx] - 0.7 && !c.off, lap: c.startT < 0 || cool ? '0:00.0' : fmt(Math.max(0, ((c.tick - c.startT) * 1000) / TICK)).slice(0, -2), rival: race ? `P${place}/${race.grid.length}` : ghost ? fmt(ghost.ms).slice(0, -2) : '', delta: cool ? '' : $('delta').textContent, up: $('delta').textContent[0] === '−' });
+  Object.assign(wheelInfo, { rpm, kmh, gear: g, ers: c.ers, boost: c.boosting, pedal: c.pedal, kerb: Math.abs(c.lat) > T.hw[c.idx] - 0.7 && !c.off, lap: c.startT < 0 || cool ? '0:00.0' : fmt(Math.max(0, ((c.tick - c.startT) * 1000) / TICK)).slice(0, -2), rival: race?.first ? '' : race ? `P${place}/${race.grid.length}` : ghost ? fmt(ghost.ms).slice(0, -2) : '', delta: cool ? '' : $('delta').textContent, up: $('delta').textContent[0] === '−' });
   if (!$('hud').hidden) {
     $('spd').textContent = kmh; $('gear').textContent = g; $('revs').style.clipPath = `inset(0 ${100 - rpm * 100}% 0 0 round 4px)`; $('ers').firstChild.style.transform = `scaleX(${c.ers})`;
     if (!cool) {
@@ -505,7 +529,7 @@ function raceHud(c, dot) {
   if (frames % 5 === 0) { race.rows = race.timing.rows(race.cars); race.tower.draw(race.rows, watching() ? filmed : -1, speakers, now); if (race.tick > 0) tellStory(now); if (!$('multi').hidden) dataScreen(race, race.rows, filmed); if (race.car) tyreCard(race.car, race, want, next); }
   if (!$('tele').hidden) { const i = watching() ? filmed : race.me, q = race.cars[i]; if (q) race.tele.draw(i, q, race.grid[i], race.rows.find((w) => w.i === i), 1 / 60); }
   if (frames % 6 || watching()) { if (watching() && now > noteT) $('flag').hidden = true; return; }
-  const f = $('flag'); if (c.fin && !race.cheered) { race.cheered = true; audio.cheer(1); } if (c.fin) { f.hidden = false; f.textContent = `Finished P${place}`; } else if (c.vx < 2 && race.tick > 300 && !keys.has('g') && !c.pit) { f.hidden = false; f.textContent = 'Stuck? Hold R'; } else if (now > noteT) f.hidden = true;
+  const f = $('flag'); if (c.fin && !race.cheered) { race.cheered = true; audio.cheer(1); } if (c.fin) { f.hidden = false; f.textContent = race.first ? 'First lap done' : `Finished P${place}`; } else if (c.vx < 2 && race.tick > 300 && !lesson?.has('g') && !keys.has('g') && !c.pit) { f.hidden = false; f.textContent = 'Stuck? Hold R'; } else if (now > noteT) f.hidden = true;
 }
 function drawRivals(dt, f) {
   let near = []; mist = 0; camera.updateMatrixWorld(); side.setFromMatrixColumn(camera.matrixWorld, 0); const E = camera.position, tv = watching(), wet = wetness(race.rules, race.tick, T), stops = [], small = phone();
@@ -569,7 +593,7 @@ function frame(now) {
   if (race) {
     const left = -race.clock(now) / TICK, n = Math.ceil(left); if (n !== shownCount) { shownCount = n; world.setLights(n > 0 && n <= 5 ? 6 - n : 0); $('count').hidden = n <= 0; $('count').textContent = n > 3 ? 'Get ready' : n; $('count').classList.toggle('words', n > 3); if (n === 0) audio.cheer(1); if (n >= 0 && n <= 3) audio.beep(n > 0 ? 440 : 880, n > 0 ? 0.16 : 0.45); }
     race.advance(now, raceInput, (i, v) => impact(race.cars[i], v, i === race.me)); race.settle(dt); if (watching()) { if (tvKind === 'tv') director.pick(now, race, race.rows); if (!race.cars[director.car]) director.car = race.rows[0].i; filmed = director.car; } const who = watching() ? filmed : race.me; sim = race.cars[who] || sim; prev = race.prev[who] || prev;
-    if (!net && race.tick > 60) { const S = race.story, me1 = race.car, done = me1 ? me1.fin : race.rows.slice(0, 3).every((q) => race.cars[q.i].fin); if (done && !S.over) S.over = now + (me1 ? 4200 : 9000); if (S.over && now > S.over) { soloOver(); } }
+    if (!net && race.tick > 60) { const S = race.story, me1 = race.car, done = me1 ? me1.fin : race.rows.slice(0, 3).every((q) => race.cars[q.i].fin); if (done && !S.over) S.over = now + (me1 ? 4200 : 9000); if (S.over && now > S.over) race.first ? firstOver() : soloOver(); }
   }
   const f = race ? Math.max(0, Math.min(1, race.clock(now) - race.tick)) : mode === 'count' || mode === 'pause' ? 1 : acc * TICK, L = (a, b) => a + (b - a) * f;
   const at0 = race && race.cars[watching() ? filmed : race.me] ? race.at(watching() ? filmed : race.me, f) : null, x = at0 ? at0.x : L(prev.x, sim.x), y = at0 ? at0.y : L(prev.y, sim.y), hx = at0 ? at0.hx : L(prev.hx, sim.hx), hy = at0 ? at0.hy : L(prev.hy, sim.hy);
@@ -629,9 +653,9 @@ function frame(now) {
   if (race) drawRivals(dt, f);
   parts.update(dt, innerHeight * quality * 0.9);
   world.guide.visible = guide && mode !== 'menu' && !cool && !watch && !free && !(race && sim.pit); world.guide.material.uniforms.v.value = v; world.guide.material.uniforms.car.value.set(x, y); world.guide.material.uniforms.dir.value.set(dirx, diry);
-  hud(sim); surround(sim, dt);
+  secondCorner(sim); hud(sim); surround(sim, dt);
   if (inSeat) {
-    camera.updateMatrixWorld(); seatCam.position.copy(camera.position); seatCam.quaternion.copy(camera.quaternion); seatCam.fov = camera.fov; seatCam.aspect = camera.aspect; seatCam.updateProjectionMatrix();
+    camera.updateMatrixWorld(); seatCam.position.copy(camera.position); seatCam.quaternion.copy(camera.quaternion); seatCam.fov = camera.fov; seatCam.aspect = camera.aspect; pit.seeThrough(camera.aspect < 0.9); seatCam.updateProjectionMatrix();
     if (frames % 2 === 0 && world.sun.shadow.map) { // mirrors refresh every other frame, reusing the shadows already drawn
       A.set(-2.95, 0.98, 0).applyMatrix4(pit.root.matrixWorld); pit.rear.position.copy(A); pit.rear.lookAt(look.set(-40, 0.2, 0).applyMatrix4(pit.root.matrixWorld));
       renderer.shadowMap.autoUpdate = false; world.guide.visible = false; me3.group.visible = false; world.lite(true); renderer.setRenderTarget(pit.rt); renderer.render(scene, pit.rear); renderer.setRenderTarget(null); world.lite(false); me3.group.visible = true; world.guide.visible = guide && !cool && !watch && !(race && sim.pit); renderer.shadowMap.autoUpdate = true;
@@ -668,6 +692,7 @@ async function warmUp() {
 }
 if (!new URLSearchParams(location.search).has('cold')) await warmUp();
 window.TP_GO = enter; reached('ready'); waited(performance.now()); enter();
-crews.prepare(breathe).then(() => light.compile()).then(() => world.clouds.compile()).then(breathe).then(() => world.greyDay()).then(breathe).then(() => flagMan.make()).then(() => sharpen(photos, breathe)); // what can wait until now
+loadDriver().then(() => { pit.wear(); return renderer.compileAsync(pit.scene, seatCam); }).catch(() => {}); // your own hands
+crews.prepare(breathe).then(() => light.compile()).then(() => world.clouds.compile()).then(breathe).then(() => world.greyDay()).then(breathe).then(() => flagMan.make()).then(() => sharpen(photos, breathe, small3d)); // what can wait until now
 window.__tp = { scene, made, world, light, get show() { return show; }, soloRace, follow, setView, setMulti, get director() { return director; }, get garage() { return garage; }, fleet, skip(n) { for (let k = 0; k < n && race; k++) race.t0 -= 1000 / TICK * 11, race.advance(performance.now(), raceInput, () => {}); }, get pit() { return pit; }, camera, audio, get race() { return race; }, get room() { return room; }, get voice() { return voice; }, get speakers() { return speakers; }, renderer, picture, get sim() { return sim; }, get mode() { return mode; }, info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, quality }) };
 requestAnimationFrame(frame); requestAnimationFrame(() => (window.TP_SHOWN = performance.now()));

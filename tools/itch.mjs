@@ -40,6 +40,22 @@ const STORE = `(function () {
 })();
 `;
 
+// On a computer itch.io lays its own buttons (Follow, Add To Collection, Related games) over the right edge of the window, 200 px wide, and so over ours.
+// What does not fit beside the game is kept free inside it. In full screen, and on phones, those buttons are not there.
+const ROOM = `(function () {
+  function fit() {
+    var full = document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches || innerHeight >= screen.height - 2, free = (outerWidth - innerWidth) / 2;
+    var need = window === window.top || full || matchMedia('(pointer: coarse)').matches || innerWidth < 900 ? 0 : Math.max(0, Math.min(200, 200 - free));
+    document.documentElement.style.setProperty('--itch', Math.round(need) + 'px');
+  }
+  fit(); addEventListener('resize', fit); document.addEventListener('fullscreenchange', fit);
+})();
+`;
+const ROOM_CSS = `
+#full, #quit, #mic, #tyres, #multi { translate: calc(-1 * var(--itch, 0px)) 0; }
+#menu { padding-right: calc(clamp(1rem, 3.5vw, 3rem) + var(--itch, 0px)); }
+`;
+
 await rm(DIR, { recursive: true, force: true }); await rm(ZIP, { force: true }); await mkdir(DIR, { recursive: true });
 const SKIP = new Set(['pages', 'manifest.json', 'share.jpg', 'icon-180.png', 'icon-192.png', 'icon-512.png', '.DS_Store']);
 for (const f of await readdir(from('public'))) if (!SKIP.has(f)) await cp(from('public', f), to(f), { recursive: true });
@@ -49,7 +65,7 @@ for (const f of await readdir(DIR)) if (f.endsWith('.js')) {
   let text = await readFile(to(f), 'utf8'); if (EDITS[f]) text = once(f, text, EDITS[f]);
   await writeFile(to(f), text.replace(/(['"])\/(shared|face)\//g, (_, q, d) => `${q}./${d}/`).replace(/(['"])\/ai\//g, '$1./ai/').replaceAll('vision_bundle.mjs', 'vision_bundle.js'));
 }
-await writeFile(to('storage.js'), STORE);
+await writeFile(to('storage.js'), STORE); await writeFile(to('room.js'), ROOM); await writeFile(to('style.css'), (await readFile(to('style.css'), 'utf8')) + ROOM_CSS);
 
 // Every program file, found by following the imports. three.js brings hundreds of files; only the ones in use are copied
 const seen = new Set();
@@ -64,8 +80,8 @@ let page = await readFile(from('public/index.html'), 'utf8');
 page = page.replace(/<link rel="canonical"[^>]*>\n/, `<link rel="canonical" href="${HOME}/">\n`).replace(/<meta (?:property="og:|name="twitter:)[^>]*>\n/g, '').replace(/<script type="application\/ld\+json">.*?<\/script>\n/s, '').replace(/<link rel="(?:apple-touch-icon|manifest)"[^>]*>\n/g, '');
 page = once('index.html', page, [
   ['<html lang="en">', '<html lang="en" data-page="itch">'],
-  // The page may talk to our server only, the same rule the site has: the face finder would otherwise report its use to Google
-  ['<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="connect-src 'self' ${HOME} ${HOME.replace(/^http/, 'ws')} data: blob:">\n<script src="storage.js"></script>\n`],
+  // The page may talk to our server only, the same rule the site has: the face finder would otherwise report its use to Google. itch.io's own script may tell itch.io where the game is shown
+  ['<meta charset="utf-8">\n', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="connect-src 'self' ${HOME} ${HOME.replace(/^http/, 'ws')} https://itch.io/html-callback data: blob:">\n<script src="storage.js"></script>\n<script src="room.js"></script>\n`],
   ['"three":"/three/three.module.js","three/addons/":"/addons/"', '"three":"./three/three.module.js","three/addons/":"./addons/"'],
   ['{{modules}}', [...seen].map((u) => `<link rel="modulepreload" href="${u}">`).join('')],
 ]).replace(/href="\/([a-z0-9-]+)"/g, `href="${HOME}/$1" target="_blank" rel="noopener"`);

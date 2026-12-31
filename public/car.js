@@ -210,6 +210,9 @@ export function buildCar({ team = TEAMS[0], ghost = false, tint = 0x49b6ff, deta
     if (!ghost) { // the brake drum stands still behind the spokes and closes the inner face
       put(join([out(turned([[0.206, -h + 0.05], [0.206, h - 0.15], [0.198, h - 0.135], [0.1, h - 0.128], [0, h - 0.128]], fine ? 28 : 10)), out(new THREE.CylinderGeometry(0.214, 0.225, 0.05, fine ? 28 : 10).rotateX(Math.PI / 2).translate(0, 0, -h * 0.62))]), drumM, hub);
       put(join([box(0.2, 0.13, 0.05, 0.05, 0.02, -s * (h * 0.62 + 0.04)), new THREE.TorusGeometry(0.205, 0.008, 6, 32).translate(0, 0, -s * (h * 0.62 + 0.024))]), carbon, hub); }
+    if (!ghost && x > 0) { // the little fin that arches over the inside of a front tyre
+      const arc = (r0, r1, a0, a1, d, z0) => { const q = new THREE.Shape(); q.absarc(0, 0, r1, a0, a1, false); q.absarc(0, 0, r0, a1, a0, true); q.closePath(); return new THREE.ExtrudeGeometry(q, { depth: d, bevelEnabled: false, curveSegments: fine ? 18 : 8 }).translate(0, 0, z0); };
+      put(join([arc(0.386, 0.392, 0.75, 2.5, 0.06, s > 0 ? -h - 0.02 : h - 0.04), arc(0.386, 0.406, 0.8, 2.45, 0.004, s > 0 ? -h - 0.022 : h + 0.017), rod([0.02, 0.08, -s * (h + 0.03)], [0.0, 0.392, -s * (h + 0.012)], 0.005)]), carbon, hub); put(arc(0.3921, 0.394, 0.95, 1.5, 0.034, s > 0 ? -h - 0.006 : h - 0.028), trim, hub); }
     hub.position.set(x, R, z); hub.add(spin); car.add(hub); wheels.push({ hub, spin, front: x > 0 });
   }
   const tail = put(new THREE.BoxGeometry(0.03, 0.1, 0.07).translate(-2.4, 0.34, 0), ghost ? gm : sharp(new THREE.MeshStandardMaterial({ color: 0x300505, emissive: 0xff2010, emissiveIntensity: 1 })));

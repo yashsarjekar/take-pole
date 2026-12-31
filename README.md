@@ -9,6 +9,7 @@ A browser racing game on real circuit layouts (Monza, Silverstone, Spa, Suzuka, 
     npm run stats:live   # the same for the game on the web (needs the Railway login)
     npm run backup       # save the live players' records in backups/ on this computer (never in GitHub)
     npm run shade        # after changing the shape of a car: remake public/shade.json
+    npm run driver       # after changing tools/driver.mjs: resculpt the hands, sleeves and legs in the cockpit (public/driver.bin)
     npm run body         # after changing tools/body.mjs or public/skeleton.js: remake public/body.bin, the body all people share
     npm test
 
@@ -95,7 +96,7 @@ Needs PostgreSQL running, with an empty database called `takepole` (`createdb ta
 - Get legal advice on names, and trademarks.
 
 ## Credits
-Track geometry (all circuits): [TUMFTM racetrack-database](https://github.com/TUMFTM/racetrack-database), LGPL-3.0. Monza surroundings: © OpenStreetMap contributors, ODbL. Sky, asphalt and grass photos: [Poly Haven](https://polyhaven.com) (`kloofendal_48d_partly_cloudy_puresky`, `asphalt_02`, `leafy_grass`), CC0, prepared with `tools/prepare-textures.mjs`. 3D engine: three.js, MIT. Face finder, its model and face mesh: Google MediaPipe, Apache-2.0. Not affiliated with Formula 1, the FIA or any circuit.
+Track geometry (all circuits): [TUMFTM racetrack-database](https://github.com/TUMFTM/racetrack-database), LGPL-3.0. Monza surroundings: © OpenStreetMap contributors, ODbL. Sky and grass photos: [Poly Haven](https://polyhaven.com) (`kloofendal_48d_partly_cloudy_puresky`, `leafy_grass`), CC0, prepared with `tools/prepare-textures.mjs`. Road, wall, roof and bark photos: Poly Haven (`asphalt_track`, `concrete_wall_008`, `white_plaster_02`, `painted_plaster_wall`, `corrugated_iron_02`, `clay_roof_tiles_02`, `bark_brown_02`), CC0, prepared with `tools/prepare-buildings.mjs`. Cockpit materials: [ambientCG](https://ambientcg.com) (`Fabric004`, `Rubber004`, `Fingerprints002`) and Poly Haven (`scuba_suede`, `leather_white`, `stretch_poplin`), CC0, prepared with `tools/prepare-cockpit.mjs`. 3D engine: three.js, MIT. Face finder, its model and face mesh: Google MediaPipe, Apache-2.0. Not affiliated with Formula 1, the FIA or any circuit.
 
 ## Look of the game
 - `Picture` in `public/fx.js` draws every frame: scene, cockpit, motion blur, glow, finish. If a computer is slow, the size drops step by step, never below 1 pixel per screen pixel on sharp displays; after that edge smoothing and glow go.

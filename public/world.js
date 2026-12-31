@@ -48,21 +48,45 @@ function natural(mat, key, body, { photo = {}, normal = '', rough = '', last = '
   };
   mat.customProgramCacheKey = () => key; return mat;
 }
+// Photographed walls, roofs and bark. uv is in metres, and one picture covers `metres` of it. The photo is evened out to a quarter grey, so the
+// material's own colour is the paint. keep: how much of the photo's own tints stay. deep: how strong its light and dark is. shine: how rough at most and at least
+function clad(mat, key, set, metres, { keep = 0.4, deep = 1, bump = 1, shine = [0.6, 0.95], mask = '', stains = true, more = '' } = {}) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { cP: { value: set.photo }, cD: { value: set.detail } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec2 vM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vM = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec2 vM; uniform sampler2D cP, cD;\n' + NOISE)
+      .replace('#include <map_fragment>', `#include <map_fragment>\nvec2 cm = vM / ${metres.toFixed(3)}; float only = 1.; ${mask} vec3 cd = texture2D(cD, cm).rgb, cp = texture2D(cP, cm).rgb * 4.; cp = max(mix(vec3(dot(cp, vec3(.3, .55, .15))), cp, ${keep.toFixed(2)}), vec3(.02)); diffuseColor.rgb *= mix(vec3(1.), pow(cp, vec3(${deep.toFixed(2)})), only);
+        ${stains ? 'vec2 cs = vec2(vWp.x + vWp.z, vWp.y); diffuseColor.rgb *= mix(1., (.8 + .36 * fbm(cs * vec2(.21, .33))) * (.88 + .22 * fbm(cs * vec2(1.7, .16))), only);' : ''} ${more}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(${shine[1].toFixed(2)}, ${shine[0].toFixed(2)}, cd.b), only);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), a = cross(q1, normal), b = cross(normal, q0); vec2 s0 = dFdx(vM), s1 = dFdy(vM), l = (cd.rg * 2. - 1.) * ${bump.toFixed(2)} * only; vec3 t = a * s0.x + b * s1.x, u = a * s0.y + b * s1.y; float d = max(dot(t, t), dot(u, u)); if (d > 0.) { d = inversesqrt(d); normal = normalize(t * d * l.x + u * d * l.y + normal * sqrt(max(.1, 1. - dot(l, l)))); } }`);
+  };
+  mat.customProgramCacheKey = () => key; return mat;
+}
+// A box whose uv is in metres; `from` moves the picture along, so boxes side by side do not repeat each other
+function metric(w, h, d, from = 0) { const g = new THREE.BoxGeometry(w, h, d), u = g.attributes.uv, S = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < u.count; i++) { const [a, b] = S[i >> 2]; u.setXY(i, u.getX(i) * a + from, u.getY(i) * b + from * 0.37); } return g; }
+// Panes of coated glass in thin frames. Every pane leans a hair differently, so each one mirrors its own piece of sky, and some blinds are down
+const PANES = `vec2 gp = vec2(vM.x / 1.6, vM.y), gf = fract(gp); float gid = hh(vec2(floor(gp.x), floor(vWp.y * .4))), gw = fwidth(gp.x) + .001, bar = 1. - smoothstep(.03, .03 + gw, min(gf.x, 1. - gf.x)); bar *= 1. - smoothstep(.25, .8, gw);
+  float blind = step(.72, gid) * step(fract(gid * 37.) * 1.6 + .25, vM.y); diffuseColor.rgb = mix(mix(diffuseColor.rgb * (.7 + .5 * fract(gid * 91.)), vec3(.42, .41, .38), blind * .75), vec3(.05, .055, .06), bar);`;
+
 // Photo-scanned turf. Its colour is pulled from autumn brown towards mown green; the detail is the photo's.
 const TURF = `vec2 w = vWp.xz; vec3 pc = mix(texture2D(map, w * .31).rgb, texture2D(map, w.yx * .083 + .37).rgb, .38); float f = fbm(w * .045), f2 = fbm(w * .35);
   vec3 det = mix(vec3(dot(pc, vec3(.2126,.7152,.0722)) / .235), pc / vec3(.309,.227,.102), .3);
   diffuseColor.rgb *= vec3(.105,.142,.04) * det * mix(vec3(.84, .96, .8), vec3(1.4, 1.14, .8), smoothstep(.42, .74, f)) * (.78 + f2 * .44);`;
 
+const CLAD = ['plaster', 'metal', 'concrete', 'bark', 'paint', 'tiles'], CAB = ['carbon', 'rubber', 'suede', 'leather', 'cloth', 'smudge'];
 export async function loadPhotos() {
   const L = new THREE.TextureLoader(), get = async (n, srgb, repeat = true) => { const t = await L.loadAsync(`textures/${n === 'sky' ? n : 'small/' + n}.jpg`); t.userData.name = n; if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; } return t; };
   const [sky, tar, tarN, tarR, turf, turfN, turfR, info] = await Promise.all([get('sky', false, false), get('asphalt', true), get('asphalt-n'), get('asphalt-r'), get('grass', true), get('grass-n'), get('grass-r'), fetch('textures/sky.json').then((r) => r.json())]);
+  // Buildings and the cockpit start in plain paint; their photos come once the game is up
+  const flat = (n, c, srgb) => { const t = tex(canvas(1, 1, (g) => { g.fillStyle = c; g.fillRect(0, 0, 1, 1); }), { srgb }); t.userData.name = n; t.anisotropy = 8; return t; }, clad = Object.fromEntries(CLAD.map((n) => [n, { photo: flat('clad/' + n, 'rgb(137,137,137)', true), detail: flat(`clad/${n}-d`, 'rgb(128,128,160)', false) }]));
+  const cab = Object.fromEntries(CAB.map((n) => [n, flat('cab/' + n, n === 'smudge' ? '#000' : 'rgb(128,128,128)', false)]));
   sky.wrapS = THREE.RepeatWrapping; sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter;
-  return { sky, tar, tarN, tarR, turf, turfN, turfR, info };
+  return { sky, tar, tarN, tarR, turf, turfN, turfR, info, clad, cab };
 }
 
 // The full pictures are fifty times bigger. They replace the small ones after the game has started, one at a time
-export async function sharpen(ph, pause) {
-  for (const k of ['tarN', 'tar', 'turf', 'turfN', 'tarR', 'turfR']) { const t = ph[k], img = new Image(); img.src = `textures/${t.userData.name}.jpg`; try { await img.decode(); } catch { continue; } await pause(); t.dispose(); t.image = img; t.needsUpdate = true; }
+export async function sharpen(ph, pause, phone) {
+  for (const t of [...CAB.map((n) => ph.cab[n]), ph.tarN, ph.tar, ...CLAD.flatMap((n) => [ph.clad[n].photo, ph.clad[n].detail]), ph.turf, ph.turfN, ph.tarR, ph.turfR]) { const n = t.userData.name, img = new Image(); img.src = `textures/${n}${phone && /^clad\/\w+$/.test(n) ? '-s' : ''}.jpg`; try { await img.decode(); } catch { continue; } await pause(); t.dispose(); t.image = img; t.needsUpdate = true; }
 }
 
 export function buildWorld(scene, renderer, geo, ph, phone) {
@@ -121,10 +145,10 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
     g.strokeStyle = 'rgba(15,15,18,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke();
     g.fillStyle = '#eceae4'; g.fillRect(14, 0, 20, H); g.fillRect(W - 34, 0, 20, H);
   });
-  // Grain comes from the scanned asphalt; its road cracks are clamped away because a race track is resurfaced
-  const tarry = `vec2 tw = vWp.xz; vec3 tp = mix(texture2D(tP, tw * .37).rgb, texture2D(tP, tw.yx * .143 + .4).rgb, .35) / .102; float tl = dot(tp, vec3(.333)), crack = smoothstep(.86, .55, tl);
-    tp = max(mix(vec3(tl), tp, .5), vec3(.9)); float tf = fbm(tw * .11); diffuseColor.rgb *= mix(tp, vec3(1.), .45 * smoothstep(.4, .7, diffuseColor.r)) * (.76 + tf * .48); diffuseColor.rgb *= 1. - .45 * uWet;`;
-  add(ribbon((i) => -T.hw[i] - 0.3, (i) => T.hw[i] + 0.3, 0, 0, 16), natural(new THREE.MeshStandardMaterial({ map: tex(asphaltC), roughness: 0.9, side: THREE.DoubleSide }), 'tar', 'MAP' + tarry, { photo: { tP: ph.tar, tN: ph.tarN, tR: ph.tarR }, normal: '(texture2D(tN, vWp.xz * .37).xyz * 2. - 1.) * vec3(vec2(.6 * (1. - crack) * (1. - .85 * uWet)), 1.)', rough: 'roughnessFactor = clamp(.62 + .36 * texture2D(tR, vWp.xz * .37).g, 0., 1.); roughnessFactor = mix(roughnessFactor, .07 + .3 * smoothstep(.35, .7, fbm(vWp.xz * .21)), uWet);', last: 'gl_FragColor.a = 1. - .4 * uWet;', shine: 'reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(.25, .55, .2))), min(1., uWet * 3.));' })); // the alpha tells light.js how much this road reflects
+  // Grain comes from scanned race track asphalt
+  const tarry = `vec2 tw = vWp.xz; vec3 tp = mix(texture2D(tP, tw * .5).rgb, texture2D(tP, tw.yx * .193 + .4).rgb, .35) / .25; float tl = dot(tp, vec3(.333)), crack = smoothstep(.86, .55, tl);
+    tp = max(mix(vec3(tl), tp, .5), vec3(.5)); float tf = fbm(tw * .11); diffuseColor.rgb *= mix(tp, vec3(1.), .45 * smoothstep(.4, .7, diffuseColor.r)) * (.76 + tf * .48); diffuseColor.rgb *= 1. - .45 * uWet;`;
+  add(ribbon((i) => -T.hw[i] - 0.3, (i) => T.hw[i] + 0.3, 0, 0, 16), natural(new THREE.MeshStandardMaterial({ map: tex(asphaltC), roughness: 0.9, side: THREE.DoubleSide }), 'tar', 'MAP' + tarry, { photo: { tP: ph.tar, tN: ph.tarN, tR: ph.tarR }, normal: '(texture2D(tN, vWp.xz * .5).xyz * 2. - 1.) * vec3(vec2(.8 * (1. - crack) * (1. - .85 * uWet)), 1.)', rough: 'roughnessFactor = clamp(.62 + .36 * texture2D(tR, vWp.xz * .5).g, 0., 1.); roughnessFactor = mix(roughnessFactor, .07 + .3 * smoothstep(.35, .7, fbm(vWp.xz * .21)), uWet);', last: 'gl_FragColor.a = 1. - .4 * uWet;', shine: 'reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(.25, .55, .2))), min(1., uWet * 3.));' })); // the alpha tells light.js how much this road reflects
 
   // Kerbs
   const kt = tex(canvas(8, 64, (g) => { g.fillStyle = '#f1efe9'; g.fillRect(0, 0, 8, 32); g.fillStyle = '#c8211b'; g.fillRect(0, 32, 8, 32); }));
@@ -203,7 +227,7 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
     }
   });
   const leafT = tex(leafC, { repeat: false }); leafT.anisotropy = 4;
-  const tm = new THREE.MeshStandardMaterial({ map: leafT, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.5, vertexColors: true }), bark = new THREE.MeshStandardMaterial({ color: 0x5a4a38, roughness: 1 });
+  const tm = new THREE.MeshStandardMaterial({ map: leafT, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, envMapIntensity: 0.5, vertexColors: true }), bark = clad(new THREE.MeshStandardMaterial({ color: 0x6b5c48, roughness: 1 }), 'bark', ph.clad.bark, 1, { keep: 0.75, bump: 1.4, shine: [0.8, 1], stains: false });
   // Sunlight glowing through the leaves when looking towards the sun
   tm.onBeforeCompile = (sh) => { sh.uniforms.sunV = { value: sunDir }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunV;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nvec3 sv = normalize((viewMatrix * vec4(sunV, 0.)).xyz); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.1, 1.25, .5) * (.12 + .9 * pow(max(dot(normalize(-vViewPosition), sv), 0.), 3.)) * vColor.g;'); };
   const crown = (lobes, cards, size) => {
@@ -216,10 +240,11 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
     } return mergeGeometries(parts);
   };
   const ring = (n, r, y, rad, j = 0) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283 + j; return [Math.cos(a) * r * (0.8 + rnd() * 0.4), y + (rnd() - 0.5) * 0.8, Math.sin(a) * r * (0.8 + rnd() * 0.4), rad * (0.8 + rnd() * 0.4)]; });
-  const limb = (x, y, z, r0) => { const e = new THREE.Vector3(x, y, z), b = new THREE.Vector3(0, y * 0.42, 0), dir = e.clone().sub(b), g = new THREE.CylinderGeometry(r0 * 0.35, r0, dir.length(), 5); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize())); return g.translate((x) / 2, (y + b.y) / 2, z / 2); };
+  const grain = (g, round, long) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * round, u.getY(i) * long); return g; };
+  const limb = (x, y, z, r0) => { const e = new THREE.Vector3(x, y, z), b = new THREE.Vector3(0, y * 0.42, 0), dir = e.clone().sub(b), g = grain(new THREE.CylinderGeometry(r0 * 0.35, r0, dir.length(), 5), 1, dir.length()); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize())); return g.translate((x) / 2, (y + b.y) / 2, z / 2); };
   const shapes = [[...ring(5, 1.55, 4.7, 1.25), ...ring(4, 1.0, 6.3, 1.2, 0.5), [0.1, 7.6, 0, 1.05]], [...ring(3, 0.55, 4, 0.95), ...ring(3, 0.6, 5.9, 1.0, 1), ...ring(2, 0.35, 7.7, 0.9), [0, 9.1, 0, 0.7]], [...ring(4, 1.9, 4.4, 1.35, 0.3), [0.7, 5.9, 0.4, 1.4], [-0.7, 6.3, -0.5, 1.25]]];
   const kinds = shapes.map((l, i) => crown(l, i === 1 ? 9 : 11, i === 1 ? 1.35 : 1.75));
-  const woods = shapes.map((l) => mergeGeometries([new THREE.CylinderGeometry(0.1, 0.24, 5, 7).translate(0, 2.2, 0), ...l.slice(0, 6).map(([x, y, z]) => limb(x, y, z, 0.09))]));
+  const woods = shapes.map((l) => mergeGeometries([grain(new THREE.CylinderGeometry(0.1, 0.24, 5, 9), 1, 3.6).translate(0, 2.2, 0), ...l.slice(0, 6).map(([x, y, z]) => limb(x, y, z, 0.09))]));
   // Real woodland, split into cells so off-screen trees are never drawn
   const cells = new Map(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), lod = [];
   for (let i = 0; i < geo.trees.length; i += 2) { const x = geo.trees[i], z = geo.trees[i + 1], k = Math.floor(x / 160) + ',' + Math.floor(z / 160) + ',' + (rnd() < 0.45 ? 0 : rnd() < 0.5 ? 1 : 2); (cells.get(k) || cells.set(k, []).get(k)).push([x, z]); }
@@ -238,7 +263,7 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
   scene.add(new THREE.Mesh(hill, new THREE.MeshStandardMaterial({ color: 0x55633f, roughness: 1, side: THREE.DoubleSide })));
 
   // Real building footprints. Anything inside the barrier line is nudged outwards.
-  const blank = tex(canvas(4, 4, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); })), conc = natural(new THREE.MeshStandardMaterial({ color: 0xb4b1a8, roughness: 0.9, map: blank }), 'conc', 'MAP vec2 cw = vec2(vWp.x + vWp.z, vWp.y); float c1 = fbm(cw * vec2(.35, .5)), c2 = fbm(cw * vec2(2.6, .22)), c3 = vn(cw * 14.); diffuseColor.rgb *= (.62 + c1 * .55) * (.74 + c2 * .42) * (.9 + c3 * .16); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.1,.06), smoothstep(1.2, 0., vWp.y) * .35 * c2);'), steel = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.45, metalness: 0.6 }), white = new THREE.MeshStandardMaterial({ color: 0xe9e7e1, roughness: 0.5 });
+  const blank = tex(canvas(4, 4, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); })), conc = clad(new THREE.MeshStandardMaterial({ color: 0xa09d95, roughness: 0.9 }), 'conc', ph.clad.concrete, 2.7, { deep: 1.5, bump: 1.6, more: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.1,.06), smoothstep(1.2, 0., vWp.y) * .3 * fbm(cs * vec2(2.6, .22)));' }), ribbed = clad(new THREE.MeshStandardMaterial({ color: 0xb9bdbf, roughness: 0.5 }), 'ribbed', ph.clad.metal, 7, { keep: 0.25, deep: 0.8, bump: 1.2, shine: [0.35, 0.7] }), ribbedDark = clad(new THREE.MeshStandardMaterial({ color: 0x77828a, roughness: 0.5 }), 'ribbed', ph.clad.metal, 7, { keep: 0.25, deep: 0.8, bump: 1.2, shine: [0.35, 0.7] }), steel = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.45, metalness: 0.6 }), white = clad(new THREE.MeshStandardMaterial({ color: 0xd9d6cd, roughness: 0.5 }), 'render', ph.clad.plaster, 3.2, { keep: 0.3, deep: 0.42, bump: 0.8, shine: [0.55, 0.9] });
   const nearest = (x, z) => { let b = 0, m = 1e12; for (let i = 0; i < T.N; i += 2) { const a = T.x[i] - x, c = T.y[i] - z, d = a * a + c * c; if (d < m) { m = d; b = i; } } return { i: b, d: Math.sqrt(m), lat: (x - T.x[b]) * -T.ty[b] + (z - T.y[b]) * T.tx[b] }; };
   const place = (flat) => {
     const p = []; for (let i = 0; i < flat.length; i += 2) p.push([flat[i], flat[i + 1]]);
@@ -246,7 +271,7 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
     for (const [x, z] of p) { const n = nearest(x, z), sg = Math.sign(n.lat) || 1, need = (sg > 0 ? T.wo[n.i] : T.wl[n.i]) + 3 - Math.abs(n.lat); if (n.d < 40 && need > push) { push = need; nx = -T.ty[n.i] * sg; nz = T.tx[n.i] * sg; } }
     return p.map(([x, z]) => [x + nx * push, z + nz * push]);
   };
-  const seats = [], steps = [], roofs = [], cols = [], crowds = [];
+  const seats = [], steps = [], roofs = [], cols = [], sheets = [], crowds = [];
   for (const flat of geo.stands) {
     const p = place(flat); let best = 0, ux = 1, uz = 0;
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; ux = (b[0] - a[0]) / l; uz = (b[1] - a[1]) / l; } });
@@ -255,15 +280,16 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
     const n = nearest(cx, cz), front = (T.x[n.i] - cx) * -uz + (T.y[n.i] - cz) * ux > 0 ? 1 : -1; // which long side faces the track
     const basis = new THREE.Matrix4().makeRotationY(-Math.atan2(uz, ux)).setPosition(cx, 0, cz), rows = Math.max(3, Math.min(16, Math.floor(dep / 1.15))), rd = dep / rows, rise = 0.62, h0 = 1.2;
     crowds.push({ x: cx, z: cz, ux, uz, half: len / 2, deep: dep / 2, size: Math.min(1, 0.45 + (len * rows) / 1400) });
-    const put = (list, w, h, d, x, y, z, rx = 0) => list.push(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z).applyMatrix4(basis));
+    const put = (list, w, h, d, x, y, z, rx = 0) => list.push(metric(w, h, d, list.length * 1.31).rotateX(rx).translate(x, y, z).applyMatrix4(basis));
     for (let r = 0; r < rows; r++) {
       const z = front * (dep / 2 - (r + 0.5) * rd), y = h0 + r * rise; put(steps, len, 0.7, rd, 0, y, z);
       const v = new THREE.Vector3(); for (let k = 0; k < len / 0.72; k++) if (rnd() < 0.8) seats.push(v.set(-len / 2 + 0.4 + k * 0.72, y + 0.75 + rnd() * 0.14, z).applyMatrix4(basis).toArray().concat(-Math.atan2(uz, ux) + (front > 0 ? 0 : Math.PI)));
     }
-    const top = h0 + rows * rise; put(cols, len, top, 0.3, 0, top / 2, -front * dep / 2);
-    if (len * dep > 700) { put(roofs, len + 1, 0.3, dep + 1.5, 0, top + 5, 0, front * -0.05); for (let k = 0; k <= Math.floor(len / 18); k++) put(cols, 0.4, top + 5, 0.4, -len / 2 + 0.5 + k * 18, (top + 5) / 2, -front * (dep / 2 - 0.4)); }
+    const top = h0 + rows * rise; put(sheets, len, top, 0.3, 0, top / 2, -front * dep / 2);
+    if (len * dep > 700) { put(roofs, len + 1, 0.3, dep + 1.5, 0, top + 5, 0, front * -0.05); for (let k = 0; k <= Math.floor(len / 18); k++) put(cols, 0.4, top + 5, 0.4, -len / 2 + 0.5 + k * 18, (top + 5) / 2, -front * (dep / 2 - 0.4));
+      for (let k = 0; k <= Math.floor(len / 6); k++) put(cols, 0.18, 0.42, dep + 1, -len / 2 + 0.5 + k * 6, top + 4.64, 0, front * -0.05); for (const q of [-0.38, 0, 0.38]) put(cols, len + 0.6, 0.16, 0.14, 0, top + 4.78 + q * dep * 0.05 * front, q * dep); }
   }
-  for (const [list, mat] of [[steps, conc], [roofs, white], [cols, steel]]) if (list.length) add(mergeGeometries(list), mat).castShadow = true;
+  for (const [list, mat] of [[steps, conc], [roofs, ribbed], [sheets, ribbedDark], [cols, steel]]) if (list.length) add(mergeGeometries(list), mat).castShadow = true;
   // Crowd, chunked so distant stands are culled
   const cm = new THREE.MeshStandardMaterial({ roughness: 0.95 }), col = new THREE.Color();
   const torso = mergeGeometries([new THREE.CapsuleGeometry(0.17, 0.26, 1, 5).scale(1.15, 1, 0.75).translate(0, 0, 0), new THREE.BoxGeometry(0.36, 0.14, 0.42).translate(0, -0.26, 0.12), new THREE.CylinderGeometry(0.045, 0.045, 0.4, 3, 1, true).rotateZ(0.35).translate(0.24, 0.02, 0.05), new THREE.CylinderGeometry(0.045, 0.045, 0.4, 3, 1, true).rotateZ(-0.35).translate(-0.24, 0.02, 0.05)].map((g) => { const f = g.toNonIndexed(); f.deleteAttribute('uv'); return f; })), headG = new THREE.OctahedronGeometry(0.12, 1).scale(0.9, 1.12, 1).translate(0, 0.42, 0);
@@ -284,15 +310,16 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
       pit.push(extrude(p, h - GARAGE.height, GARAGE.height), extrude(near.map(({ x, z, n, front }) => (front ? [x - T.ty[n.i] * GARAGE.depth, z + T.tx[n.i] * GARAGE.depth] : [x, z])), GARAGE.height + 0.3));
       buildGarages(scene, new THREE.Vector3(a.x, 0, a.z), new THREE.Vector3(b.x, 0, b.z)); p.front = near.map((q) => q.front);
     } else walls.push(extrude(p, h + 0.3));
-    if (isPit) p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 6) return; for (const [y, hh] of [[1.7, 3.2], [5.9, 2], [9.4, 1.7]]) if (y > 3 || !(p.front[i] && p.front[(i + 1) % p.length])) glassB.push(new THREE.BoxGeometry(l - 1.2, hh, 0.3).rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])).translate((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2)); });
+    if (isPit) p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 6) return; for (const [y, hh] of [[1.7, 3.2], [5.9, 2], [9.4, 1.7]]) if (y > 3 || !(p.front[i] && p.front[(i + 1) % p.length])) glassB.push(metric(l - 1.2, hh, 0.3).rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0])).translate((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2)); });
     else tiles.push(extrude(p, 0.35, h)); }
   const facade = tex(canvas(512, 512, (g, w, h) => {
     g.fillStyle = '#d3bf98'; g.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${90 + rnd() * 70},${75 + rnd() * 50},50,${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 10 + rnd() * 60, 20 + rnd() * 160); } speckle(g, w, h, 9000, () => `rgba(60,45,30,${rnd() * 0.12})`);
     for (const x of [90, 346]) { g.fillStyle = '#ece2cc'; g.fillRect(x - 8, 148, 92, 216); g.fillStyle = '#1a2027'; g.fillRect(x, 156, 76, 200); const gl = g.createLinearGradient(x, 156, x + 76, 356); gl.addColorStop(0, 'rgba(150,180,205,.55)'); gl.addColorStop(0.5, 'rgba(60,75,90,.2)'); g.fillStyle = gl; g.fillRect(x, 156, 76, 200); g.fillStyle = '#e8e2d4'; g.fillRect(x + 35, 156, 6, 200); g.fillRect(x, 246, 76, 6); g.fillStyle = '#44563c'; for (const q of [x - 46, x + 84]) { g.fillRect(q, 150, 38, 212); g.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 156; y < 356; y += 9) g.fillRect(q + 3, y, 32, 3); g.fillStyle = '#44563c'; } g.fillStyle = 'rgba(70,55,35,.25)'; g.fillRect(x - 6, 364, 88, 26); }
   })); facade.repeat.set(1 / 6.4, 1 / 3.2);
-  add(mergeGeometries(walls), new THREE.MeshStandardMaterial({ map: facade, roughness: 0.92 })).castShadow = true;
-  add(mergeGeometries(tiles), new THREE.MeshStandardMaterial({ color: 0x9c5a3c, roughness: 0.9 }));
-  if (pit.length) { add(mergeGeometries(pit), white).castShadow = true; add(mergeGeometries(glassB), new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.08, metalness: 0.9 })); }
+  add(mergeGeometries(walls), clad(new THREE.MeshStandardMaterial({ map: facade, roughness: 0.92 }), 'facade', ph.clad.paint, 2.4, { keep: 0.5, deep: 1.6, bump: 1.6, mask: 'only = smoothstep(.12, .4, diffuseColor.g);' })).castShadow = true;
+  add(mergeGeometries(tiles), clad(new THREE.MeshStandardMaterial({ color: 0xa0532f, roughness: 0.9 }), 'tiles', ph.clad.tiles, 2.5, { keep: 0.35, deep: 0.8, bump: 1.3, stains: false }));
+  const glass = clad(new THREE.MeshStandardMaterial({ color: 0x72787c, roughness: 0.08, metalness: 0.9 }), 'glass', ph.clad.plaster, 3, { stains: false, mask: 'only = 0.;', more: PANES });
+  if (pit.length) { add(mergeGeometries(pit), white).castShadow = true; add(mergeGeometries(glassB), glass); }
 
   // The old banked oval, lifted onto a bridge where it crosses the circuit
   const oldTar = new THREE.MeshStandardMaterial({ color: 0x8b877e, roughness: 0.95, side: THREE.DoubleSide }), bankG = [];
@@ -328,7 +355,7 @@ export function buildWorld(scene, renderer, geo, ph, phone) {
   { const idx = (m) => ((Math.round(m / T.ds) % T.N) + T.N) % T.N, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     const mid = (m) => { const h = T.hw[idx(m)]; return m < 0 ? h - 1 + (PIT.lane - h + 1) * sm(PIT.entry + 4, PIT.wall0 - 4, m) : m > PIT.wall1 ? PIT.lane + (h - 2 - PIT.lane) * sm(PIT.wall1 + 4, PIT.exit, m) : PIT.lane; };
     const half = 2.3, last = PIT.first + PIT.length + 3, on = (i) => { const m = mOf(i); return m > PIT.entry && m < PIT.exit; }, inner = (i) => { const m = mOf(i); return m > PIT.wall0 && m < PIT.wall1 ? T.wr[i] + 1.3 : Math.max(T.hw[i] + 0.2, mid(m) - half); }, outerL = (i) => { const m = mOf(i); return m > PIT.first - 6 && m < last ? 26.2 : Math.max(T.hw[i] + 0.21, mid(m) + half); };
-    const lane = add(ribbon(inner, outerL, 0.004, 0.004, 16, on), natural(new THREE.MeshStandardMaterial({ color: 0x5a5b60, map: blank, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), 'pitlane', 'MAP' + tarry, { photo: { tP: ph.tar, tN: ph.tarN, tR: ph.tarR }, normal: '(texture2D(tN, vWp.xz * .37).xyz * 2. - 1.) * vec3(.5, .5, 1.)', rough: 'roughnessFactor = clamp(.6 + .36 * texture2D(tR, vWp.xz * .37).g, 0., 1.); roughnessFactor = mix(roughnessFactor, .12, uWet);' }));
+    const lane = add(ribbon(inner, outerL, 0.004, 0.004, 16, on), natural(new THREE.MeshStandardMaterial({ color: 0x5a5b60, map: blank, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }), 'pitlane', 'MAP' + tarry, { photo: { tP: ph.tar, tN: ph.tarN, tR: ph.tarR }, normal: '(texture2D(tN, vWp.xz * .5).xyz * 2. - 1.) * vec3(.5, .5, 1.)', rough: 'roughnessFactor = clamp(.6 + .36 * texture2D(tR, vWp.xz * .5).g, 0., 1.); roughnessFactor = mix(roughnessFactor, .12, uWet);' }));
     const paintM = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }), line = (o, w, a, b, c) => add(ribbon((i) => o(i) - w / 2, (i) => o(i) + w / 2, 0.012, 0.012, 1, (i) => mOf(i) > a && mOf(i) < b), paintM(c));
     line((i) => inner(i) + 0.25, 0.14, PIT.entry + 12, PIT.exit - 12, 0xf1efe9); line(() => PIT.lane + 2.2, 0.14, PIT.first - 6, last, 0xf1efe9); line((i) => outerL(i) - 0.25, 0.14, PIT.entry + 12, PIT.first - 8, 0xf1efe9); line((i) => outerL(i) - 0.25, 0.14, last + 3, PIT.exit - 12, 0xf1efe9);
     const marks = [], mark = (m, lat, w, h) => { const i = idx(m), p = at(i, lat, 0.014); marks.push(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2).rotateY(-Math.atan2(T.ty[i], T.tx[i])).translate(p.x, p.y, p.z)); };
